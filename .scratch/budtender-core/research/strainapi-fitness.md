@@ -16,7 +16,7 @@ StrainAPI is usable for Milestone 1 as an **optional, caveated** Strain Referenc
 
 - **The data is rich and evidence-aware.** Detail records carry terpenes, aroma, flavour, type, indica/sativa percent, THC/CBD ranges and effects. They also carry a per-field `evidence` map whose values are limited to `supported`, `reported`, `disputed` or `insufficient_data`. That maps cleanly onto Budtender's confirmed / possible / caveat model.
 - **The search endpoint is not a name lookup.** It does unranked, newest-first, substring full-text matching over the whole record, with no fuzzy tolerance. Budtender has to do its own name matching on top of it.
-- **Canadian coverage is thin.** The database is small and new: 797 records, the oldest published 2026-10-06. Of 8 well-known strain names sold in Canada, only Blue Dream has a record of its own.
+- **Canadian coverage is thin.** The database is small and new: 797 records, the earliest dated early October 2026. Of 8 well-known strain names sold in Canada, only Blue Dream has a record of its own.
 - **Operations are fine for low volume but undocumented.** There are no published numeric limits and no rate-limit headers. Latency was 0.2–0.8 s. The live cache headers (`private, no-store`) contradict the docs.
 - **Attribution and AI use.** Attribution is "Data provided by StrainAPI", linked to the StrainAPI site. The terms say nothing about LLM or AI use. They do forbid misrepresenting the data's confidence and presenting derived conclusions as StrainAPI's own statements, and both rules bear directly on LLM paraphrasing.
 
@@ -37,10 +37,10 @@ The table below shows how the ticket's fields of interest look in practice. All 
 | Topic | Field(s) | Documented type | What was actually observed |
 |---|---|---|---|
 | Terpenes | `terpenes` | "array — Documented terpene names" | The format is inconsistent. Sometimes it is a proper list (`["Limonene","Linalool",…]` for gotti-beltz). Sometimes it is **one comma-joined string inside the array** (`["Limonene, Beta-Caryophyllene, Myrcene"]` for swoon and blue-dream). Sometimes it is `[]`. Casing and naming vary too: `Beta-Caryophyllene`, `beta-Caryophyllene`, `Pinene`, `alpha-Pinene`. |
-| Aroma / flavour | `aroma`, `flavor` | "mixed" | In every observed record this was an array of strings. Usually it is a single free-text string (`["Sweet blueberry compote, candied berries, citrus zest, pine, herbal tea"]`); sometimes it is a tag list (`["Gas","Sugary","Kush","Earthy"]` for secret-fire). |
-| Type | `type` | "string/null — Cultivar type classification" | **Free text, not an enum**: `"Hybrid"`, `"Indica"`, `"Sativa-dominant hybrid"`. |
+| Aroma / flavour | `aroma`, `flavor` | "mixed" | In every one of the 152 records seen this was an array of strings. Usually it is a single free-text string (`["Sweet blueberry compote, candied berries, citrus zest, pine, herbal tea"]`); sometimes it is a tag list (`["Gas","Sugary","Kush","Earthy"]` for secret-fire). |
+| Type | `type` | "string/null — Cultivar type classification" | **Free text, not an enum.** Across 152 distinct records seen in list and search results: `Indica-dominant hybrid` (65), `Hybrid` (58), `Sativa-dominant hybrid` (17), `null` (5), `Indica` (2), `Indica-leaning hybrid` (2), `Mostly Indica`, `Sativa-dominant`, and `Disputed (Marketed as Sativa; lineage cataloged as Indica-dominant)`. |
 | Indica / sativa % | `indica_percent`, `sativa_percent` | number/null | Mostly `null`. Blue-dream-muha has `40` / `60`. |
-| THC / CBD | `thc`, `cbd` | object | Shaped as `{value, min, max, unit:"%"}`. `value` was `null` in all 8 records inspected; ranges go in `min`/`max`. Lemon-whip-kush has THC `87–92` %, which is a distillate figure, not a flower figure. |
+| THC / CBD | `thc`, `cbd` | object | Shaped as `{value, min, max, unit:"%"}`. Usually a range goes in `min`/`max` and `value` is `null`. Some records use a single `value` instead: ojos-rojos has `thc: {"value": 21.609, "min": null, "max": null}`, and kiwi-z has `22.28`. Only 3 of the 152 records seen had a non-null `thc.value`. Partial ranges also occur (blue-dream: `cbd: {"min": null, "max": 1}`). Lemon-whip-kush has THC `87–92` %, which is a distillate figure, not a flower figure. |
 | Effects | `effects` | object | `{mental: [string], body: [string]}`, free text. The evidence state for effects was `reported` in all 5 detail records. |
 | Flowering | `flowering` | object | `{min_days, max_days}`, often both `null`. |
 | Freshness | `published_at`, `updated_at` | string/null | ISO-8601. In every inspected record `updated_at` equals `published_at`. |
@@ -147,7 +147,7 @@ The sample names come from the ticket brief. They are not a sourced Canadian mar
 | OG Kush (extra check) | **No** (404) | none named OG Kush in the first 100 of 396 hits |
 
 - **Database size:** `X-WP-Total: 797` on `GET /strains?per_page=5`.
-- **Age:** the oldest `published_at` seen was 2026-10-06 (swoon), the same date as the docs and terms, which suggests the database launched then (inference).
+- **Age:** the earliest timestamp seen in any record was `updated_at` 2026-10-05; swoon's `published_at` is 2026-10-06, the same date as the docs and terms. This suggests the database launched in early October 2026 (inference).
 - **Market focus:** none of the 152 distinct records seen across my requests mentions Canada in its `excerpt`. Breeders seen are US brands such as Cresco Labs, Raw Garden and Muha Meds. The dataset appears US-weighted (inference from the sample, not verified across the whole database).
 
 ## 4. Limits, errors, throttling, latency, update cadence
@@ -205,7 +205,7 @@ The sample names come from the ticket brief. They are not a sourced Canadian mar
   - split comma-joined `terpenes`, `aroma` and `flavor` strings;
   - normalize terpene names;
   - keep `type` as free text, or map it to a small vocabulary with an `unknown` fallback;
-  - represent THC/CBD as `{value?, min?, max?}`;
+  - represent THC/CBD as either a single value or a range, either end of which may be missing;
   - map the 17 evidence keys onto Budtender's attribute names.
 - **Every attribute carries its own evidence state.** If the evidence says `supported`/`reported` but the value is `null` or `[]`, treat the attribute as missing. Never fill it from `description` prose; that would be the Budtender Agent stating something no structured field returned.
 - **Keep three outcomes separate:**
