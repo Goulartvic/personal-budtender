@@ -53,7 +53,7 @@ A claimed mental or bodily result of cannabis, such as relaxation or energy. Not
 _Avoid_: Benefit, high, experience
 
 **Match**:
-The link between a **Product** (or a customer's strain question) and a **Strain Reference**. `confirmed` means one **Strain Reference** has that same strain name. `possible` means more than one **Strain Reference** has it, and the **Budtender Agent** asks which one. `none` means no **Strain Reference** has it. Only a `confirmed` **Match** may be stated as that **Strain**. A `none` **Match** is never a **Source**.
+The link between a **Product** (or a customer's strain question) and a **Strain Reference**. `confirmed` means one **Strain Reference** is that **Strain**: it alone has the strain name, or the customer pointed at one record among several that share the name for this **Product** or strain question. `possible` means more than one **Strain Reference** has that name and the customer has not pointed at one for this **Product** or strain question. `none` means no **Strain Reference** has it. Only a `confirmed` **Match** may be stated as that **Strain**. A `none` **Match** is never a **Source**.
 _Avoid_: Lookup result, hit
 
 ### Agent

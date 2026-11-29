@@ -46,3 +46,7 @@ A deal the website is already running is said in the packet's words. If they ask
 Alert, decline, and redirect stay as [What does the agent reply when it must not answer as asked?](12-refusal-reply.md), with two changes. A listed deal is not a decline. A question that only asks what a word means is education: terpenes as smell and flavour, indica and sativa with a general **Effect** that is not tied to a **Product**, concentrate types, and cannabinoids. "What helps with sleep?" stays a decline. An **Effect** is still not a reason to choose a **Product**.
 
 This amends the speech in [When is a Strain Reference Match confirmed, possible or none?](05-match-policy.md), [How does the Budtender Agent run a turn?](06-agent-loop-and-llm.md), [How does the test chat present a reply?](10-test-chat-reply-presentation.md), [How does a hibuddy Product Reference fill a missing potency?](11-hibuddy-product-reference.md), [What does the agent reply when it must not answer as asked?](12-refusal-reply.md), and [How does a turn choose eligible Accessory fits?](15-accessory-fit-eligibility.md).
+
+## Comments
+
+[How does a later message confirm one record of a possible Match?](17-confirm-possible-match.md) amends the ask. A `possible` **Match** names each record by its index, in `slug` order, and states no attributes. A `confirmed` record is spoken under the rules already in this ticket.

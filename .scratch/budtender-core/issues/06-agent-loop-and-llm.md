@@ -89,3 +89,9 @@ Attaching **Accessories** on a turn is [How does a turn choose eligible Accessor
 [What does the agent reply when it must not answer as asked?](12-refusal-reply.md) amends Landing. The search call runs first and may return `alert`, `decline`, or `redirect`. Those three skip **Accessory** resolution.
 
 [What do the Budtender Agent's rules say?](07-agent-rules-draft.md) amends the speak call. A comparison may use the other **Product** when it is in the packet. The reply does not name **Accessories**. They render under the message.
+
+[Where does the pairing row get its Products?](13-pairing-row-source.md) adds `offers` on `runTurn` for one **Product** when `clarifying` is false. `catalog/` exports `selectOffers`. The speak packet and **Sources** stay as this ticket decided them.
+
+[How can a possible Match keep every Strain Reference on the wire?](14-possible-match-sources.md) copies `slug` onto the **Strain Reference** **Source** from the record. The speak packet for a `possible` **Match** stays names and urls.
+
+[How does a later message confirm one record of a possible Match?](17-confirm-possible-match.md) amends the `possible` packet and the walk. Tied records are sorted by `slug`. The packet adds a 1-based `index`. A later message may confirm one record, and a follow-up that names no new **Product** or strain keeps that **Product** or strain question in view. The naming rule still resolves a **Product** from the message that named it.

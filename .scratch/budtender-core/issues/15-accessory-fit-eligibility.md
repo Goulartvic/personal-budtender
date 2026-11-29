@@ -17,8 +17,8 @@ One list per product kind. There is no consumption method. A fit the catalog can
 
 Resolve the kind in this order. The first hit wins.
 
-1. `category: concentrate`, or `dabable: true`, including resin, wax, rosin, shatter, and ice hash. Concentrate fits only, so a dabable hash does not also take the hash list.
-2. `format: hash` without `dabable`. Hash fits.
+1. `format: hash` without `dabable`. Hash fits.
+2. `category: concentrate`, or `dabable: true`, including resin, wax, rosin, shatter, and ice hash. Concentrate fits only, so a dabable hash does not also take the hash list.
 3. `category: pre_roll`, or `format: infused_pre_roll`. Pre-roll fits.
 4. `category: flower`. Flower fits.
 5. `format: cartridge`. Cartridge fits.
@@ -136,3 +136,5 @@ On several **Products**, each returned **Accessory** carries `brand`, `name`, `a
 ## Comments
 
 [What do the Budtender Agent's rules say?](07-agent-rules-draft.md) amends the speech. The reply does not name **Accessories**. The test chat renders the packet's **Accessories** under the message. The resolver, the cap, and the packet fields stay as this ticket decided them.
+
+[Which demo Products cover Accessory fits?](16-demo-accessory-products.md) amends the kind order. A **Product** with `format: hash` and `dabable` omitted is resolved before `category: concentrate`, so a plain hash can be a concentrate and still take hash fits. A **Dabable** hash still takes concentrate fits only. The fit document is unchanged.

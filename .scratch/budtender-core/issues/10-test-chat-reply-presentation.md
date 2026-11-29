@@ -44,3 +44,9 @@ A missing **Strain Reference** adds no footnote and no failure treatment. `strai
 ## Comments
 
 [What do the Budtender Agent's rules say?](07-agent-rules-draft.md) puts eligible **Accessories** in a section under the reply, not in the reply text. The reply does not name StrainAPI or hibuddy. Footnotes stay as this ticket decided them.
+
+[Where does the pairing row get its Products?](13-pairing-row-source.md) is resolved. The page renders `offers` from the chat response. The lead and the two labels stay as this ticket decided them.
+
+[How can a possible Match keep every Strain Reference on the wire?](14-possible-match-sources.md) keeps both rows in `sources`. The footnotes stay as this ticket decided them.
+
+[How does a later message confirm one record of a possible Match?](17-confirm-possible-match.md) orders a tie by `slug`. The footnotes follow that order. The first row is "the first one". Labels stay the strain name and the `url`.

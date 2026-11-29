@@ -38,3 +38,9 @@ One JSON response per turn. Schemas are zod in `packages/platform/src/api/`. The
 - `502` `agent_unavailable`: the model call fails, times out, or returns an empty reply.
 - `500` `internal_error`: anything else.
 
+## Comments
+
+[Where does the pairing row get its Products?](13-pairing-row-source.md) adds optional `offers` on the `200` body. The four fields above stay as this ticket decided them.
+
+[How can a possible Match keep every Strain Reference on the wire?](14-possible-match-sources.md) adds a required `slug` on a **Strain Reference** **Source** and dedupes by provider plus `slug`. A shared strain name keeps one **Source** per record.
+
