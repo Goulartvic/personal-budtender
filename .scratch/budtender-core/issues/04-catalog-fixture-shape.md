@@ -59,3 +59,7 @@ The sample has these 9 Products. Brands are fictional except Pure Sunfarms. `oil
 | `pink-rhino-35` | Pure Sunfarms | Pink Rhino | flower | 3.5 g | 3800 | | | | | |
 
 Flower, pre-roll, and vape potency is `percent`. The edible and the beverage use `mg_per_unit`. Blank cells are omitted keys. The two Pink Kush rows share a Strain name across brands. Moon Glue's shelf name, Strain name, and lineage are three different strings. Blue Dream is the sample Strain name StrainAPI actually has.
+
+## Comments
+
+Accessory fields and the demo rows that exercise them are [How does a turn choose eligible Accessory fits?](15-accessory-fit-eligibility.md) and [Which demo Products cover Accessory fits?](16-demo-accessory-products.md). `citrus-spark` stays a `vape` with no format, so it takes no accessory fits.

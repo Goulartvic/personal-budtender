@@ -62,3 +62,7 @@ A question about the strain in general, with no **Product** chosen, uses the `co
 When several **Products** share the strain name, the agent asks which one and sets `clarifying` to true. It withholds each **Product**'s own numbers until one is chosen. The generic fallback then covers that **Product**'s gaps. This does not change **Match** status.
 
 Pink Kush has no StrainAPI record, so neither Pink Kush **Product** gets a generic fallback. Pink Rhino has no `strainName`, so its **Match** is `none` and its potency stays the hibuddy **Product Reference**.
+
+## Comments
+
+[What do the Budtender Agent's rules say?](07-agent-rules-draft.md) amends the speech. A gap is completed from the shop, then the **Product Reference**, then the **Strain Reference**, including terpene names the shop left off. The reply states the completed fact and does not name the source. A `possible` **Match** still asks which record. An **Effect** may be explained as general education and is still not a reason to choose a **Product**.

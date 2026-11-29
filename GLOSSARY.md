@@ -7,15 +7,27 @@ Budtender helps Canadian cannabis retailers answer customer questions about the 
 ### Retail
 
 **Retailer**:
-A licensed Canadian cannabis store that uses Budtender to serve its customers.
+A licensed Canadian cannabis store that uses Budtender to serve its customers. Medicinal cannabis is outside what it sells.
 _Avoid_: Dispensary, store, client
 
 **Product**:
 A sellable item in a **Retailer**'s catalog. The **Retailer** is the authority on every attribute of its own **Products**.
 _Avoid_: SKU, item, listing
 
+**Accessory**:
+A **Product** used to consume or store another **Product**.
+_Avoid_: Add-on, gear
+
+**Accessory fit**:
+The link from a kind of **Product** to a kind of **Accessory**, marked required, recommended, or optional.
+_Avoid_: Relationship, pairing
+
+**Dabable**:
+A **Product** sold to be dabbed, including resin, wax, rosin, shatter, and ice hash. Hash is dabable only when the **Retailer** says that **Product** is.
+_Avoid_: Extract, dabs
+
 **Product Reference**:
-Outside information about one commercial product, identified by brand and product name. It may supply a potency the **Retailer** omitted. It never overrides an attribute the **Retailer** already prints, and it is never a **Strain Reference**.
+Outside information about one commercial product, identified by brand and product name. It may fill a fact the **Retailer** omitted, including a potency or a terpene. It never replaces a fact the **Retailer** already prints, and it is never a **Strain Reference**. The **Budtender Agent** does not name this source.
 _Avoid_: hibuddy data, listing, scrape
 
 ### Strains
@@ -33,11 +45,11 @@ The parent cross a **Retailer** prints for a **Product**, such as "Blueberry × 
 _Avoid_: Genetics, crossing
 
 **Strain Reference**:
-General information about a **Strain** from an outside source such as StrainAPI. Describes the **Strain** in general, never a specific **Product** or batch, and is never the authority on a **Product**. When a **Product** omits an attribute other than an **Effect**, a **Strain Reference** may supply that attribute as information about the **Strain**.
-_Avoid_: Strain data, Leafly data
+General information about a **Strain** from an outside source. It may fill a gap the **Retailer** and a **Product Reference** left empty. It never replaces a fact the **Retailer** already prints. The **Budtender Agent** states the completed fact and does not name the outside source.
+_Avoid_: Strain data, Leafly data, StrainAPI
 
 **Effect**:
-A claimed mental or bodily result of cannabis, such as relaxation or energy. Not an attribute of a **Product** or a **Strain**.
+A claimed mental or bodily result of cannabis, such as relaxation or energy. Not an attribute of a **Product** or a **Strain**. The **Budtender Agent** may explain an **Effect** as general education. It does not recommend a **Product** for an **Effect**.
 _Avoid_: Benefit, high, experience
 
 **Match**:
