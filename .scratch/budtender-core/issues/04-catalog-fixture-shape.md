@@ -44,7 +44,7 @@ There is no Strain identifier and no breeder. Printed `lineage` does not by itse
 
 Potency and terpene amounts are not filter arguments. Each result is the stored Product. The tool does not rank, fill gaps, or add fields. No matches is an empty list. How often the agent may call the tool is [How does the Budtender Agent run a turn?](06-agent-loop-and-llm.md).
 
-The sample has these 9 Products. Brands are fictional except Pure Sunfarms. `oil`, `capsule`, `concentrate`, and `topical` stay legal and have no sample row. Sample terpenes are names only. `pink-rhino-35` omits potency so a hibuddy **Product Reference** can fill it ([How does a hibuddy Product Reference fill a missing potency?](11-hibuddy-product-reference.md)).
+The original sample is these 9 Products. Brands are fictional except Pure Sunfarms. `capsule` and `topical` stay legal and have no sample row. Rows that exercise **Accessory fits**, including concentrate and oil, are [Which demo Products cover Accessory fits?](16-demo-accessory-products.md). Sample terpenes are names only. `pink-rhino-35` omits potency so a hibuddy **Product Reference** can fill it ([How does a hibuddy Product Reference fill a missing potency?](11-hibuddy-product-reference.md)).
 
 | id | brand | name | category | size | priceCents | strainName | labelledType | lineage | potency | terpenes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -59,3 +59,7 @@ The sample has these 9 Products. Brands are fictional except Pure Sunfarms. `oil
 | `pink-rhino-35` | Pure Sunfarms | Pink Rhino | flower | 3.5 g | 3800 | | | | | |
 
 Flower, pre-roll, and vape potency is `percent`. The edible and the beverage use `mg_per_unit`. Blank cells are omitted keys. The two Pink Kush rows share a Strain name across brands. Moon Glue's shelf name, Strain name, and lineage are three different strings. Blue Dream is the sample Strain name StrainAPI actually has.
+
+## Comments
+
+Accessory fields are [How does a turn choose eligible Accessory fits?](15-accessory-fit-eligibility.md). The fifteen rows that follow Pink Rhino are [Which demo Products cover Accessory fits?](16-demo-accessory-products.md). `citrus-spark` stays a `vape` with no format, so it takes no accessory fits.

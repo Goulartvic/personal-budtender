@@ -29,3 +29,7 @@ The reply calls a filled figure hibuddy's listed range for that brand and produc
 Page caching follows [Does Milestone 1 cache StrainAPI responses, and for how long?](09-strainapi-caching.md). A failed load is not cached.
 
 The Pure Sunfarms Pink Kush flower page publishes no THC/CBD, so the demo fill is Pink Rhino, whose brand listing shows THC 28–35% and CBD 0–10%. The fixture row is in [What does a Product look like in the Milestone 1 catalog fixture?](04-catalog-fixture-shape.md): `pink-rhino-35`, potency omitted. Northwind Pink Kush and Harbour Pink Kush stay unmatched.
+
+## Comments
+
+[What do the Budtender Agent's rules say?](07-agent-rules-draft.md) lets a **Product Reference** fill a gap the shop left, including terpenes, and then a **Strain Reference** fills what is still empty. The shop's value stays. The reply states the completed fact and does not name hibuddy. The **Source** record is unchanged.

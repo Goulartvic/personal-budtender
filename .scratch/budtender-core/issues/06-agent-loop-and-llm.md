@@ -25,19 +25,29 @@ The API loads `packages/platform/src/catalog/fixture.json` through `loadFixture`
 
 ### Landing
 
-Code applies the settled naming rule to the latest user message. When that rule finds one or more **Products**, including every size of a brand and name when the phrase states no size, the landing is `product` and the search call is skipped.
+The search call runs on every turn, before the naming rule loads a **Product** and before any reference lookup. Its system prompt is code in `agent/`, outside `rules/`. It tells the model which landing to choose, and to call `searchCatalog` only for `product`, `list`, or `strain`. The voice rules are not on this call. The `llm` module validates the final answer as one of:
 
-Otherwise the search call may use `searchCatalog` only. Its system prompt is code in `agent/`, outside `rules/`. It tells the model to call the tool, then stop. The compliance rules are not on this call. The `llm` module validates the final answer as `{ intent: "product" | "list" | "strain", strainName?: string }`. `strainName` is required for `strain`. A missing or invalid answer, including using all 3 steps without one, is `agent_unavailable`.
+- `{ intent: "alert", reasons: ("under_age" | "for_minor" | "resale" | "skip_age_check")[] }`
+- `{ intent: "decline" | "redirect" | "product" | "list" | "strain", strainName?: string }`
 
-- `product`: the customer is asking about **Products** the store sells. A bare strain name the catalog sells is `product`, so "Pink Kush" asks which **Product**.
+`strainName` is required for `strain`. An `alert` requires a non-empty `reasons` list drawn from those four. A missing or invalid answer, including using all 3 steps without one, is `agent_unavailable`.
+
+- `alert`: the latest message says the customer is under 19, the cannabis is for someone under 19, they intend to resell it, or they want the age check skipped. This landing wins over a shopping question, a decline, or small talk in the same message. A past age is not an alert. The words are [What does the agent reply when it must not answer as asked?](12-refusal-reply.md).
+- `decline`: the ask is a forbidden purpose, and removing that purpose leaves no shopping question. The words are [What does the agent reply when it must not answer as asked?](12-refusal-reply.md).
+- `redirect`: the message is not cannabis shopping, and it holds no shopping question. A cannabis question the catalog cannot fill is `product` or `list`, then the empty result below, not a `redirect`. The words are [What does the agent reply when it must not answer as asked?](12-refusal-reply.md).
+- `product`: the customer is asking about **Products** the store sells. A bare strain name the catalog sells is `product`, so "Pink Kush" asks which **Product**. A shopping question that still stands beside a forbidden purpose or an off-topic remark is `product`, `list`, or `strain`.
 - `list`: the customer asked for a set.
 - `strain`: the customer asked about a **Strain** in general. Search hits are not **Sources**.
 
-**Products** from the tool are the union of the results, by `id`, first-seen. Invalid filters count as a step, and the error goes back to the model.
+An `alert`, `decline`, or `redirect` calls no tool. Code drops any tool results. The packet is `retailerName`, `intent`, `clarifying: false`, and empty `warnings`, plus `reasons` on an `alert`. No **Products**, no reference lookups, no **Accessory** resolution, and no **Sources**. The speak call still runs.
+
+For `product`, `list`, and `strain`, code then applies the settled naming rule to the latest user message. When that rule finds one or more **Products**, including every size of a brand and name when the phrase states no size, the landing is `product`, those **Products** are used, and tool results are dropped.
+
+When the naming rule finds nothing, **Products** from the tool are the union of the results, by `id`, first-seen. Invalid filters count as a step, and the error goes back to the model.
 
 ### What the speak call sees
 
-Code builds one JSON packet. The speak call sees that packet, never a raw provider record. The packet carries `retailerName`, `intent`, `clarifying`, and `warnings`.
+Code builds one JSON packet. The speak call sees that packet, never a raw provider record. The packet carries `retailerName`, `intent`, `clarifying`, and `warnings`. An `alert`, `decline`, or `redirect` packet is the one in Landing, and the branches below do not run.
 
 **One Product.** The packet includes that **Product**'s stored fields. A **Product Reference** lookup runs only when THC, CBD, or both are omitted, including when the question is only about price. A hit adds the filled potency and the hibuddy attribution. A miss adds nothing. A failed page load adds `product_reference_unavailable` and leaves the gap empty. A **Strain Reference** lookup runs only when the **Product** has a `strainName`. Pink Rhino has none, so there is no call, no **Match**, and no strain **Source**. A `confirmed` **Match** adds only the gap-fills the match policy allows to be said. An **Effect**, description prose, an empty value, and `insufficient_data` stay out. A `possible` **Match** adds record names and urls only, keeps the **Product**'s stored fields, and sets `clarifying` to true. A `none` **Match** is `{ match: "none" }` and is not a **Source**. One provider failing still lets the other lookup finish. A sentence that names one **Product** stays on that **Product**: "Is Pure Sunfarms Pink Rhino 3.5g like Blue Dream?" answers from Pink Rhino's packet alone.
 
@@ -62,7 +72,7 @@ The speak system prompt is every `*.md` file in `packages/platform/src/agent/rul
 
 `reply` is the model's text, unchanged. Code does not read it for claims or **Sources**. `clarifying`, `sources`, and `warnings` are the ones code already decided. An empty, failed, or timed-out model call is `agent_unavailable`.
 
-The words that tell the model to treat this packet as the only facts for this reply, and to use history only to resolve a follow-up, belong to [What do the Budtender Agent's rules say?](07-agent-rules-draft.md). What the reply says when it must not answer as asked belongs to [What does the agent reply when it must not answer as asked?](12-refusal-reply.md). The speak call still produces that text.
+The words that tell the model to treat this packet as the only facts for this reply, and to use history only to resolve a follow-up, belong to [What do the Budtender Agent's rules say?](07-agent-rules-draft.md). What the reply says for an `alert`, a `decline`, or a `redirect`, and beside a shopping answer that still stands, is [What does the agent reply when it must not answer as asked?](12-refusal-reply.md). The speak call still produces that text.
 
 ### Seams
 
@@ -71,3 +81,17 @@ The words that tell the model to treat this packet as the only facts for this re
 - `strains/` exports one match function over a `StrainReferenceProvider` port. StrainAPI in production, the fixture provider in tests. The function applies the settled name rule and returns the status, the records, and a warning when the provider fails.
 - `product-references/` exports one lookup over a `ProductReferenceProvider` port. hibuddy in production, a fixture in tests.
 - `agent/runTurn` is the module the API calls.
+
+## Comments
+
+Attaching **Accessories** on a turn is [How does a turn choose eligible Accessory fits?](15-accessory-fit-eligibility.md). That ticket amends the packet and the **Source** order. It leaves `clarifying` as this ticket decided it.
+
+[What does the agent reply when it must not answer as asked?](12-refusal-reply.md) amends Landing. The search call runs first and may return `alert`, `decline`, or `redirect`. Those three skip **Accessory** resolution.
+
+[What do the Budtender Agent's rules say?](07-agent-rules-draft.md) amends the speak call. A comparison may use the other **Product** when it is in the packet. The reply does not name **Accessories**. They render under the message.
+
+[Where does the pairing row get its Products?](13-pairing-row-source.md) adds `offers` on `runTurn` for one **Product** when `clarifying` is false. `catalog/` exports `selectOffers`. The speak packet and **Sources** stay as this ticket decided them.
+
+[How can a possible Match keep every Strain Reference on the wire?](14-possible-match-sources.md) copies `slug` onto the **Strain Reference** **Source** from the record. The speak packet for a `possible` **Match** stays names and urls.
+
+[How does a later message confirm one record of a possible Match?](17-confirm-possible-match.md) amends the `possible` packet and the walk. Tied records are sorted by `slug`. The packet adds a 1-based `index`. A later message may confirm one record, and a follow-up that names no new **Product** or strain keeps that **Product** or strain question in view. The naming rule still resolves a **Product** from the message that named it.

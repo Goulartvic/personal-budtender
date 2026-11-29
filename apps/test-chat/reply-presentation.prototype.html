@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype — how the test chat presents a reply</title>
+<!--
+  Transcript presentation of a test-chat reply. Scenarios switch via ?scenario=.
+  PROTOTYPE. Throwaway. Not the test chat.
+  Ledger and Receipt were set aside. No "Data provided by" line.
+  A Blue Dream reply ends with other catalog products: same strain, then "You may also like."
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1c1915;
+    --muted: #6b645c;
+    --line: #ddd6cc;
+    --paper: #f7f6f3;
+    --fail: #8c2f2f;
+    --fail-bg: #f8ecec;
+    --ask: #1e3a5f;
+    --ask-bg: #e8eef6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.45 ui-sans-serif, system-ui, sans-serif;
+  }
+  button, select { font: inherit; }
+  a { color: inherit; }
+  .chrome {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: #1c1915;
+    color: #f4f1ea;
+    padding: 10px 16px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .chrome-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .mark {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #e3b341;
+  }
+  .chrome select {
+    background: #2a2622;
+    color: #f4f1ea;
+    border: 1px solid #5c564e;
+    border-radius: 6px;
+    padding: 4px 8px;
+  }
+  .blurb { margin: 8px 0 0; max-width: 78ch; color: #d9d3c7; }
+  details { margin-top: 8px; }
+  details pre {
+    margin: 8px 0 0;
+    max-height: 180px;
+    overflow: auto;
+    background: #111;
+    color: #d7eccf;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 28px 20px 48px; }
+  .store {
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 22px;
+  }
+  .user { display: flex; justify-content: flex-end; margin: 16px 0 8px; }
+  .user p {
+    margin: 0;
+    max-width: 80%;
+    background: #e7e2da;
+    border-radius: 16px 16px 4px 16px;
+    padding: 10px 14px;
+  }
+  .assist { margin: 8px 0 18px; max-width: 92%; }
+  .kicker {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ask);
+    margin-bottom: 6px;
+  }
+  .question {
+    background: var(--ask-bg);
+    border-left: 3px solid var(--ask);
+    padding: 10px 12px;
+    border-radius: 0 10px 10px 0;
+  }
+  .reply { margin: 0; white-space: pre-wrap; }
+  .banner {
+    background: var(--fail-bg);
+    color: var(--fail);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+  .banner small {
+    display: block;
+    color: #a56a6a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .sources { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+  .sources li { font-size: 13px; color: #3f3a34; }
+  .kind { font-weight: 650; }
+  .error {
+    border: 1px solid #e4c8c8;
+    background: white;
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .error .customer { margin: 0 0 8px; }
+  .dev {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .dev summary { cursor: pointer; }
+  .tray { margin-top: 14px; }
+  .tray p { margin: 0 0 8px; font-size: 14px; }
+  .groups { display: flex; flex-direction: column; gap: 10px; }
+  .group-label {
+    margin: 0 0 6px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .cards { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .card {
+    flex: 0 0 auto;
+    width: 168px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .card strong { display: block; font-size: 14px; font-weight: 650; }
+  .card span { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .compose { padding: 18px 0 8px; }
+  .composer { display: flex; }
+  .composer input {
+    flex: 1;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 12px 16px;
+    font: 15px/1.3 ui-sans-serif, system-ui, sans-serif;
+    background: white;
+    color: var(--ink);
+  }
+</style>
+</head>
+<body>
+  <header class="chrome">
+    <div class="chrome-row">
+      <span class="mark">Prototype · transcript · not the test chat</span>
+      <label>Scenario
+        <select id="scenario"></select>
+      </label>
+    </div>
+    <p class="blurb" id="blurb"></p>
+    <details>
+      <summary>Latest response</summary>
+      <pre id="state"></pre>
+    </details>
+  </header>
+  <main id="stage"></main>
+<script>
+const COPY = {
+  invalid_request: "That one was too long to send. Want to try a shorter message?",
+  unknown_retailer: "I can't find that store.",
+  agent_unavailable: "I can't answer right now. Give it a moment and try again.",
+  internal_error: "Something went wrong on my side. Want to try that again?",
+  strain_reference_unavailable: "I couldn't load the strain notes just now.",
+  product_reference_unavailable: "I couldn't load the outside product listing just now.",
+};
+
+const STRAIN_ATTR = { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" };
+const HIBUDDY_ATTR = { text: "Data from hibuddy", url: "https://hibuddy.ca/" };
+
+function product(productId, productName) {
+  return { kind: "retailer", productId, productName };
+}
+function strain(strainName, match, url, evidence) {
+  return {
+    kind: "strain_reference",
+    provider: "strainapi",
+    strainName,
+    url,
+    match,
+    evidence,
+    attribution: STRAIN_ATTR,
+  };
+}
+function productRef() {
+  return {
+    kind: "product_reference",
+    provider: "hibuddy",
+    brand: "Pure Sunfarms",
+    productName: "Pink Rhino",
+    url: "https://hibuddy.ca/brand/pure-sunfarms",
+    attribution: HIBUDDY_ATTR,
+  };
+}
+
+const BLUE = product("blue-dream-35", "Cedar Co Blue Dream");
+const RHINO = product("pink-rhino-35", "Pure Sunfarms Pink Rhino");
+const CHOCOLATE = product("night-chocolate", "Cedar Co Night Chocolate");
+const MOON = product("moon-glue", "Northwind Moon Glue");
+const PINK_A = product("pink-kush-35", "Northwind Pink Kush");
+const PINK_B = product("pink-kush-preroll", "Harbour Pink Kush Pre-Roll");
+
+const PAIRING = {
+  lead: "Want anything with that?",
+  groups: [
+    {
+      label: "Same strain",
+      cards: [{ name: "Blue Dream 5-pack", detail: "Cedar Co · 5 pre-rolls · $28" }],
+    },
+    {
+      label: "You may also like",
+      cards: [
+        { name: "Pink Kush", detail: "Northwind · 3.5 g · $36" },
+        { name: "Moon Glue", detail: "Northwind · 3.5 g · $40" },
+        { name: "Pink Rhino", detail: "Pure Sunfarms · 3.5 g · $38" },
+      ],
+    },
+  ],
+};
+
+const PRIOR = {
+  user: "Do you carry Blue Dream?",
+  response: {
+    reply: "Yeah, we do. Cedar Co Blue Dream is $32 for a 3.5 g jar.",
+    clarifying: false,
+    sources: [BLUE],
+    warnings: [],
+  },
+};
+
+const SCENARIOS = [
+  {
+    id: "confirmed",
+    group: "Answers",
+    label: "Product + confirmed Strain Reference",
+    user: "What's the lineage on the 3.5 g Blue Dream?",
+    pairing: true,
+    response: {
+      reply: "Sure. The Cedar Co Blue Dream, 3.5 g, is $32. The jar says hybrid, Blueberry × Haze, THC 17–24%, and the terpenes are myrcene and pinene.",
+      clarifying: false,
+      sources: [BLUE, strain("Blue Dream", "confirmed", "https://www.strainapi.com/blue-dream/", {
+        genetics: "supported",
+        type: "supported",
+        thc: "supported",
+        indica_sativa_ratio: "disputed",
+        mental_effects: "reported",
+      })],
+      warnings: [],
+    },
+  },
+  {
+    id: "product-reference",
+    group: "Answers",
+    label: "Product + Product Reference, no strain",
+    user: "What's the THC on Pure Sunfarms Pink Rhino 3.5 g?",
+    response: {
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g. The store doesn't list THC or CBD on this one. hibuddy has it at THC 28–35% and CBD 0–10%.",
+      clarifying: false,
+      sources: [RHINO, productRef()],
+      warnings: [],
+    },
+  },
+  {
+    id: "catalog-only",
+    group: "Answers",
+    label: "Product only, no outside source",
+    user: "How strong is the Night Chocolate?",
+    response: {
+      reply: "Night Chocolate is $8 for 2 pieces. The pack says 10 mg of THC in each one.",
+      clarifying: false,
+      sources: [CHOCOLATE],
+      warnings: [],
+    },
+  },
+  {
+    id: "no-record",
+    group: "Answers",
+    label: "No Strain Reference, and no warning",
+    user: "What can you tell me about the GG4 in Moon Glue?",
+    response: {
+      reply: "Moon Glue is $40 for 3.5 g. The jar says GG4, THC 25%, and Wedding Cake x Gelato #33. I don't have general notes on that strain.",
+      clarifying: false,
+      sources: [MOON],
+      warnings: [],
+    },
+  },
+  {
+    id: "ask-product",
+    group: "Questions",
+    label: "Question, two Products",
+    user: "Tell me about Pink Kush.",
+    response: {
+      reply: "We've got two Pink Kush options. Do you want the Northwind flower, 3.5 g, or the Harbour pre-roll, 1 g?",
+      clarifying: true,
+      sources: [PINK_A, PINK_B],
+      warnings: [],
+    },
+  },
+  {
+    id: "possible",
+    group: "Questions",
+    label: "Question, possible Strain References",
+    user: "What is Blue Dream, in general?",
+    response: {
+      reply: "I found more than one Blue Dream note under that name. Which one did you mean?",
+      clarifying: true,
+      sources: [
+        strain("Blue Dream", "possible", "https://www.strainapi.com/blue-dream/", {}),
+        strain("Blue Dream", "possible", null, {}),
+      ],
+      warnings: [],
+    },
+  },
+  {
+    id: "strain-down",
+    group: "Lookup failed",
+    label: "Strain Reference failed",
+    user: "What's the lineage on the 3.5 g Blue Dream?",
+    pairing: true,
+    response: {
+      reply: "The Cedar Co Blue Dream, 3.5 g, is $32. The jar says Blueberry × Haze and THC 17–24%.",
+      clarifying: false,
+      sources: [BLUE],
+      warnings: [{ code: "strain_reference_unavailable" }],
+    },
+  },
+  {
+    id: "product-ref-down",
+    group: "Lookup failed",
+    label: "Product Reference failed",
+    user: "What's the THC on Pure Sunfarms Pink Rhino 3.5 g?",
+    response: {
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g. The store doesn't list THC or CBD on this one.",
+      clarifying: false,
+      sources: [RHINO],
+      warnings: [{ code: "product_reference_unavailable" }],
+    },
+  },
+  {
+    id: "both-down",
+    group: "Lookup failed",
+    label: "Both lookups failed",
+    user: "What's the THC on the 3.5 g Blue Dream, and what is the strain like?",
+    pairing: true,
+    response: {
+      reply: "The Cedar Co Blue Dream, 3.5 g, is $32. The jar says THC 17–24% and Blueberry × Haze.",
+      clarifying: false,
+      sources: [BLUE],
+      warnings: [
+        { code: "product_reference_unavailable" },
+        { code: "strain_reference_unavailable" },
+      ],
+    },
+  },
+  {
+    id: "invalid",
+    group: "Errors",
+    label: "invalid_request",
+    user: "(a message longer than 2,000 characters)",
+    error: {
+      status: 400,
+      error: {
+        code: "invalid_request",
+        message: "Validation failed",
+        details: [{ path: "messages.1.content", message: "String must contain at most 2000 character(s)" }],
+      },
+    },
+  },
+  {
+    id: "unknown-retailer",
+    group: "Errors",
+    label: "unknown_retailer",
+    user: "What flower do you have?",
+    error: {
+      status: 404,
+      error: { code: "unknown_retailer", message: 'No retailer with id "other".' },
+    },
+  },
+  {
+    id: "agent-down",
+    group: "Errors",
+    label: "agent_unavailable",
+    user: "What flower do you have under $35?",
+    error: {
+      status: 502,
+      error: { code: "agent_unavailable", message: "The model call timed out." },
+    },
+  },
+  {
+    id: "internal",
+    group: "Errors",
+    label: "internal_error",
+    user: "What flower do you have under $35?",
+    error: {
+      status: 500,
+      error: { code: "internal_error", message: "Unexpected failure while loading the catalog fixture." },
+    },
+  },
+];
+
+const $ = (sel) => document.querySelector(sel);
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+}
+function params() { return new URLSearchParams(location.search); }
+function currentScenario() {
+  const id = params().get("scenario") || "confirmed";
+  return SCENARIOS.find((scenario) => scenario.id === id) || SCENARIOS[0];
+}
+function writeScenario(id) {
+  const url = new URL(location.href);
+  url.searchParams.delete("variant");
+  url.searchParams.set("scenario", id);
+  history.replaceState(null, "", url);
+  render();
+}
+function customerError(error) {
+  return COPY[error.error.code] || "Something went wrong on my side. Want to try that again?";
+}
+function warningCopy(code) {
+  return COPY[code] || code;
+}
+function platformBlock(error) {
+  const lines = [`HTTP ${error.status} ${error.error.code}`, error.error.message];
+  (error.error.details || []).forEach((detail) => lines.push(`${detail.path}: ${detail.message}`));
+  return lines.join("\n");
+}
+function sourceHeading(source) {
+  if (source.kind === "retailer") return "Product";
+  if (source.kind === "product_reference") return "Product reference";
+  return "Strain reference";
+}
+function sourceName(source) {
+  if (source.kind === "retailer") return source.productName;
+  if (source.kind === "product_reference") return `${source.brand} ${source.productName}`;
+  return source.strainName;
+}
+function linkedName(source) {
+  const name = esc(sourceName(source));
+  if (source.url) return `<a href="${esc(source.url)}">${name}</a>`;
+  return name;
+}
+function matchLabel(match) {
+  if (match === "confirmed") return "Confirmed";
+  if (match === "possible") return "Possible";
+  return match;
+}
+function turns(scenario) {
+  const latest = scenario.error
+    ? { type: "error", error: scenario.error }
+    : { type: "success", response: scenario.response, pairing: Boolean(scenario.pairing) };
+  return [
+    { type: "user", text: PRIOR.user },
+    { type: "success", response: PRIOR.response },
+    { type: "user", text: scenario.user },
+    latest,
+  ];
+}
+function latestPayload(scenario) {
+  if (scenario.error) return { status: scenario.error.status, body: { error: scenario.error.error } };
+  return { status: 200, body: scenario.response };
+}
+function pairingHtml() {
+  const groups = PAIRING.groups.map((group) => {
+    const cards = group.cards.map((card) =>
+      `<article class="card"><strong>${esc(card.name)}</strong><span>${esc(card.detail)}</span></article>`).join("");
+    return `<section><p class="group-label">${esc(group.label)}</p><div class="cards">${cards}</div></section>`;
+  }).join("");
+  return `<div class="tray"><p>${esc(PAIRING.lead)}</p><div class="groups">${groups}</div></div>`;
+}
+function renderTurn(turn) {
+  if (turn.type === "user") return `<div class="user"><p>${esc(turn.text)}</p></div>`;
+  if (turn.type === "error") {
+    return `<div class="assist"><div class="error"><p class="customer">${esc(customerError(turn.error))}</p><details class="dev"><summary>Platform message</summary><pre class="dev">${esc(platformBlock(turn.error))}</pre></details></div></div>`;
+  }
+  const response = turn.response;
+  const banners = response.warnings.map((warning) =>
+    `<div class="banner">${esc(warningCopy(warning.code))}<small>${esc(warning.code)}</small></div>`).join("");
+  const sources = response.sources.map((source) => {
+    const match = source.match ? ` · ${esc(matchLabel(source.match))}` : "";
+    return `<li><span class="kind">${esc(sourceHeading(source))}</span> · ${linkedName(source)}${match}</li>`;
+  }).join("");
+  const body = response.clarifying
+    ? `<div class="kicker">Question for you</div><div class="question"><p class="reply">${esc(response.reply)}</p></div>`
+    : `<p class="reply">${esc(response.reply)}</p>`;
+  const list = sources ? `<ul class="sources">${sources}</ul>` : "";
+  const tray = turn.pairing ? pairingHtml() : "";
+  return `<div class="assist">${banners}${body}${list}${tray}</div>`;
+}
+function render(scenario) {
+  const thread = turns(scenario).map(renderTurn).join("");
+  return `<div class="wrap"><div class="store">Demo Cannabis</div>${thread}<div class="compose"><form class="composer" onsubmit="return false"><input disabled placeholder="Message Demo Cannabis" aria-label="Message"></form></div></div>`;
+}
+function fillScenarios() {
+  const select = $("#scenario");
+  const groups = [];
+  SCENARIOS.forEach((scenario) => {
+    let group = groups.find((item) => item.label === scenario.group);
+    if (!group) {
+      group = { label: scenario.group, options: [] };
+      groups.push(group);
+    }
+    group.options.push(scenario);
+  });
+  select.innerHTML = groups.map((group) =>
+    `<optgroup label="${esc(group.label)}">${group.options.map((scenario) => `<option value="${esc(scenario.id)}">${esc(scenario.label)}</option>`).join("")}</optgroup>`).join("");
+  select.addEventListener("change", () => writeScenario(select.value));
+}
+function paint() {
+  const scenario = currentScenario();
+  document.title = "Transcript — reply presentation prototype";
+  $("#blurb").textContent = "Transcript only. The reply reads like a person at the counter. Source footnotes stay, without a “Data provided by” line. A Blue Dream answer ends with other products this store sells: the same strain, then “You may also like.”";
+  $("#scenario").value = scenario.id;
+  const payload = latestPayload(scenario);
+  $("#state").textContent = `HTTP ${payload.status}\n\n${JSON.stringify(payload.body, null, 2)}`;
+  $("#stage").innerHTML = render(scenario);
+}
+fillScenarios();
+paint();
+</script>
+</body>
+</html>
