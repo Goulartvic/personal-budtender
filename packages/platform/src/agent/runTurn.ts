@@ -29,7 +29,7 @@ export type SpeakPacket = {
   intent: SearchIntent;
   clarifying: boolean;
   warnings: { code: string }[];
-  deals: unknown[];
+  deals?: unknown[];
   products?: Product[];
   reasons?: string[];
 };
@@ -66,18 +66,21 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const search = await modelCall(() => deps.search({ messages: input.messages, products: input.products }));
   const landing = readSearch(search);
-  const named = productsInView(input.messages, input.products);
-  const products = named ?? (landing.intent === "product" || landing.intent === "list" ? (landing.products ?? []) : []);
-  const clarifying = products.length > 1;
+  const withheld = landing.intent === "alert" || landing.intent === "decline" || landing.intent === "redirect";
+  const named = withheld ? undefined : productsInView(input.messages, input.products);
+  const products = withheld
+    ? []
+    : (named ?? (landing.intent === "product" || landing.intent === "list" ? (landing.products ?? []) : []));
+  const clarifying = withheld ? false : products.length > 1;
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
-    intent: named ? "product" : landing.intent,
+    intent: withheld ? landing.intent : named ? "product" : landing.intent,
     clarifying,
     warnings: [],
-    deals: [],
   };
+  if (!withheld) packet.deals = [];
   if (products.length > 0) packet.products = products.map((product) => structuredClone(product));
-  if (packet.intent === "alert" && landing.reasons) packet.reasons = landing.reasons;
+  if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
   const reply = await modelCall(async () => {
     const text = await deps.speak({ messages: input.messages, packet });
