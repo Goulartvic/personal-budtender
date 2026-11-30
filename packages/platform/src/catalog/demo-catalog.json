@@ -1,0 +1,113 @@
+{
+  "retailers": [
+    {
+      "id": "demo",
+      "name": "Demo Cannabis",
+      "products": [
+        {
+          "id": "blue-dream-35",
+          "name": "Blue Dream",
+          "brand": "Cedar Co",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 3200,
+          "strainName": "Blue Dream",
+          "labelledType": "hybrid",
+          "lineage": "Blueberry × Haze",
+          "potency": { "thc": { "min": 17, "max": 24, "unit": "percent" } },
+          "terpenes": [{ "name": "Myrcene" }, { "name": "Pinene" }]
+        },
+        {
+          "id": "blue-dream-5pack",
+          "name": "Blue Dream",
+          "brand": "Cedar Co",
+          "category": "pre_roll",
+          "size": { "amount": 0.5, "unit": "g", "count": 5 },
+          "priceCents": 2800,
+          "strainName": "Blue Dream",
+          "labelledType": "hybrid",
+          "lineage": "Blueberry × Haze",
+          "potency": { "thc": { "min": 20, "unit": "percent" } }
+        },
+        {
+          "id": "pink-kush-35",
+          "name": "Pink Kush",
+          "brand": "Northwind",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 3600,
+          "strainName": "Pink Kush",
+          "labelledType": "indica",
+          "potency": {
+            "thc": { "min": 20, "max": 26, "unit": "percent" },
+            "cbd": { "min": 0, "unit": "percent" }
+          },
+          "terpenes": [{ "name": "Caryophyllene" }]
+        },
+        {
+          "id": "pink-kush-preroll",
+          "name": "Pink Kush",
+          "brand": "Harbour",
+          "category": "pre_roll",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 1400,
+          "strainName": "Pink Kush",
+          "labelledType": "indica",
+          "potency": { "thc": { "min": 18, "unit": "percent" } }
+        },
+        {
+          "id": "moon-glue",
+          "name": "Moon Glue",
+          "brand": "Northwind",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 4000,
+          "strainName": "GG4",
+          "labelledType": "hybrid",
+          "lineage": "Wedding Cake x Gelato #33",
+          "potency": { "thc": { "min": 25, "unit": "percent" } }
+        },
+        {
+          "id": "night-chocolate",
+          "name": "Night Chocolate",
+          "brand": "Cedar Co",
+          "category": "edible",
+          "size": { "amount": 2, "unit": "each" },
+          "priceCents": 800,
+          "potency": { "thc": { "min": 10, "unit": "mg_per_unit" } }
+        },
+        {
+          "id": "citrus-spark",
+          "name": "Citrus Spark",
+          "brand": "Harbour",
+          "category": "vape",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 4200,
+          "strainName": "Super Lemon Haze",
+          "labelledType": "sativa",
+          "potency": { "thc": { "min": 85, "unit": "percent" } }
+        },
+        {
+          "id": "sparkling-berry",
+          "name": "Sparkling Berry",
+          "brand": "Cedar Co",
+          "category": "beverage",
+          "size": { "amount": 355, "unit": "ml" },
+          "priceCents": 600,
+          "potency": {
+            "thc": { "min": 5, "unit": "mg_per_unit" },
+            "cbd": { "min": 5, "unit": "mg_per_unit" }
+          }
+        },
+        {
+          "id": "pink-rhino-35",
+          "name": "Pink Rhino",
+          "brand": "Pure Sunfarms",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 3800
+        }
+      ]
+    }
+  ]
+}
