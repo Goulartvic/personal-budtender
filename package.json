@@ -8,7 +8,8 @@
   "scripts": {
     "test": "pnpm --filter @budtender/platform test",
     "dev": "pnpm --filter @budtender/platform dev",
-    "chat": "node scripts/chat.mjs"
+    "chat": "node scripts/chat.mjs",
+    "grounding": "pnpm --filter @budtender/platform grounding"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
