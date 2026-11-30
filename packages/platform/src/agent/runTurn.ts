@@ -38,12 +38,14 @@ export type SpeakPacket = {
   intent: SearchIntent;
   clarifying: boolean;
   warnings: { code: string }[];
-  deals: unknown[];
+  deals?: unknown[];
   products?: Array<Product | ProductIdentity>;
   reasons?: string[];
 };
 
 const INTENTS = new Set<SearchIntent>(["alert", "decline", "redirect", "product", "list", "strain"]);
+
+const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect"]);
 
 export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
@@ -97,25 +99,26 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const search = await modelCall(() => deps.search({ messages: input.messages, products: input.products }));
   const landing = readSearch(search);
-  const named = productsInView(input.messages, input.products);
+  const withheld = WITHHELD.has(landing.intent);
+  const named = withheld ? undefined : productsInView(input.messages, input.products);
   const fromSearch =
     landing.intent === "product" || landing.intent === "list" ? firstSeen(landing.products ?? []) : [];
-  const products = named ?? fromSearch;
-  const intent = named ? "product" : landing.intent;
+  const products = withheld ? [] : (named ?? fromSearch);
+  const intent = withheld ? landing.intent : named ? "product" : landing.intent;
   const clarifying = intent === "product" && products.length > 1;
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
     intent,
     clarifying,
     warnings: [],
-    deals: [],
   };
+  if (!withheld) packet.deals = [];
   if (products.length > 0) {
     packet.products = clarifying
       ? products.map(identityOf)
       : products.map((product) => structuredClone(product));
   }
-  if (packet.intent === "alert" && landing.reasons) packet.reasons = landing.reasons;
+  if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
   const reply = await modelCall(async () => {
     const text = await deps.speak({ messages: input.messages, packet });

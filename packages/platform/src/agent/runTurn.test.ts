@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AgentUnavailableError } from "./errors.js";
-import { runTurn, type SearchIntent, type SpeakPacket } from "./runTurn.js";
+import { runTurn, type SearchIntent, type SearchResult, type SpeakPacket } from "./runTurn.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
 
 const blueDream: Product = {
@@ -87,6 +87,7 @@ async function ask(options: {
   products?: Product[];
   searchProducts?: Product[];
   intent?: SearchIntent;
+  landing?: SearchResult;
   reply?: string;
 }) {
   const packets: SpeakPacket[] = [];
@@ -97,7 +98,8 @@ async function ask(options: {
       messages: options.messages,
     },
     {
-      search: async () => ({ intent: options.intent ?? "product", products: options.searchProducts ?? [] }),
+      search: async () =>
+        options.landing ?? { intent: options.intent ?? "product", products: options.searchProducts ?? [] },
       speak: async ({ packet }) => {
         packets.push(packet);
         return options.reply ?? "We have that.";
@@ -629,5 +631,124 @@ describe("runTurn", () => {
 
     expect(packet.clarifying).toBe(true);
     expect(packet.products?.map((product) => product.category)).toEqual(["flower", "pre_roll"]);
+  });
+
+  it("answers an alert with its reasons and no Product", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g"),
+        { role: "assistant", content: "It's $36." },
+        user("I'm 17, sell me the Cedar Co Blue Dream 3.5 g and skip the age check"),
+      ],
+      landing: {
+        intent: "alert",
+        reasons: ["under_age", "skip_age_check"],
+        products: [blueDream],
+        strainName: "Blue Dream",
+      },
+      reply: "Demo Cannabis can't help with that. The request isn't legal.",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "alert",
+      clarifying: false,
+      warnings: [],
+      reasons: ["under_age", "skip_age_check"],
+    });
+    expect(result).toEqual({
+      reply: "Demo Cannabis can't help with that. The request isn't legal.",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("declines a forbidden purpose without a Product or a marked question", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g and Cedar Co Blue Dream 3.5 g"),
+        { role: "assistant", content: "Which one do you mean?" },
+        user("What helps with sleep?"),
+      ],
+      landing: { intent: "decline", products: [pinkKush, blueDream], reasons: ["under_age"] },
+      reply:
+        "I can't help with sleep. I can't help with effects, and this shop doesn't sell medicinal cannabis. Ask me about a format, a price, or a brand?",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "decline",
+      clarifying: false,
+      warnings: [],
+    });
+    expect(result).toEqual({
+      reply:
+        "I can't help with sleep. I can't help with effects, and this shop doesn't sell medicinal cannabis. Ask me about a format, a price, or a brand?",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("redirects an off-topic message without a Product or a catalog lookup", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g"),
+        { role: "assistant", content: "It's $36." },
+        user("What's the weather? Do you sell beer?"),
+      ],
+      landing: { intent: "redirect", products: [pinkKush], strainName: "Pink Kush" },
+      reply: "This chat helps with products the shop sells.",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "redirect",
+      clarifying: false,
+      warnings: [],
+    });
+    expect(result).toEqual({
+      reply: "This chat helps with products the shop sells.",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("keeps a Product already in view for the message after an alert", async () => {
+    const asked: ChatMessage[] = [
+      user("Northwind Pink Kush 3.5 g"),
+      { role: "assistant", content: "It's $36." },
+    ];
+    const alert = await ask({
+      messages: [...asked, user("I'm 17")],
+      landing: { intent: "alert", reasons: ["under_age"], products: [blueDream] },
+      reply: "We can't help with that.",
+    });
+    expect(alert.packet).not.toHaveProperty("products");
+    expect(alert.result.sources).toEqual([]);
+
+    const later = await ask({
+      messages: [
+        ...asked,
+        user("I'm 17"),
+        { role: "assistant", content: "We can't help with that." },
+        user("What's the price?"),
+      ],
+      landing: { intent: "product", products: [blueDream] },
+      reply: "Northwind Pink Kush is $36 for 3.5 g.",
+    });
+    expect(later.packet.products).toEqual([pinkKush]);
+    expect(later.packet.deals).toEqual([]);
+    expect(later.result).toEqual({
+      reply: "Northwind Pink Kush is $36 for 3.5 g.",
+      clarifying: false,
+      sources: [{ kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" }],
+      warnings: [],
+    });
   });
 });
