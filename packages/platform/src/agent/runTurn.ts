@@ -24,22 +24,55 @@ export type SearchResult = {
   reasons?: string[];
 };
 
+export type ProductIdentity = {
+  brand: string;
+  name: string;
+  category: string;
+  size: Product["size"];
+  labelledType?: Product["labelledType"];
+  strainName?: string;
+};
+
 export type SpeakPacket = {
   retailerName: string;
   intent: SearchIntent;
   clarifying: boolean;
   warnings: { code: string }[];
   deals?: unknown[];
-  products?: Product[];
+  products?: Array<Product | ProductIdentity>;
   reasons?: string[];
 };
 
 const INTENTS = new Set<SearchIntent>(["alert", "decline", "redirect", "product", "list", "strain"]);
 
+const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect"]);
+
 export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
   speak: (input: { messages: ChatMessage[]; packet: SpeakPacket }) => Promise<string>;
 };
+
+function firstSeen(products: Product[]): Product[] {
+  const seen = new Set<string>();
+  const landed: Product[] = [];
+  for (const product of products) {
+    if (seen.has(product.id)) continue;
+    seen.add(product.id);
+    landed.push(product);
+  }
+  return landed;
+}
+
+function identityOf(product: Product): ProductIdentity {
+  return {
+    brand: product.brand,
+    name: product.name,
+    category: product.category,
+    size: structuredClone(product.size),
+    ...(product.labelledType !== undefined ? { labelledType: product.labelledType } : {}),
+    ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
+  };
+}
 
 function readSearch(value: SearchResult): SearchResult {
   if (!value || typeof value !== "object" || !INTENTS.has(value.intent)) {
@@ -66,20 +99,25 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const search = await modelCall(() => deps.search({ messages: input.messages, products: input.products }));
   const landing = readSearch(search);
-  const withheld = landing.intent === "alert" || landing.intent === "decline" || landing.intent === "redirect";
+  const withheld = WITHHELD.has(landing.intent);
   const named = withheld ? undefined : productsInView(input.messages, input.products);
-  const products = withheld
-    ? []
-    : (named ?? (landing.intent === "product" || landing.intent === "list" ? (landing.products ?? []) : []));
-  const clarifying = withheld ? false : products.length > 1;
+  const fromSearch =
+    landing.intent === "product" || landing.intent === "list" ? firstSeen(landing.products ?? []) : [];
+  const products = withheld ? [] : (named ?? fromSearch);
+  const intent = withheld ? landing.intent : named ? "product" : landing.intent;
+  const clarifying = intent === "product" && products.length > 1;
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
-    intent: withheld ? landing.intent : named ? "product" : landing.intent,
+    intent,
     clarifying,
     warnings: [],
   };
   if (!withheld) packet.deals = [];
-  if (products.length > 0) packet.products = products.map((product) => structuredClone(product));
+  if (products.length > 0) {
+    packet.products = clarifying
+      ? products.map(identityOf)
+      : products.map((product) => structuredClone(product));
+  }
   if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
   const reply = await modelCall(async () => {

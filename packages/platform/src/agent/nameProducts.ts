@@ -124,12 +124,49 @@ export function nameProducts(message: string, products: Product[]): Product[] {
   });
 }
 
+function hasPointer(text: string): boolean {
+  return /\b(cheaper|cheapest)\b/i.test(text) || statedSizes(text).length > 0;
+}
+
+function narrowedByPointer(text: string, products: Product[]): Product[] {
+  let pool = products;
+  const sizes = statedSizes(text);
+  if (sizes.length > 0) {
+    const matched = pool.filter((product) =>
+      sizes.some((size) => size.amount === product.size.amount && size.unit === product.size.unit),
+    );
+    if (matched.length === 0) return products;
+    pool = matched;
+  }
+  if (/\b(cheaper|cheapest)\b/i.test(text)) {
+    const lowest = Math.min(...pool.map((product) => product.priceCents));
+    const matched = pool.filter((product) => product.priceCents === lowest);
+    if (matched.length === 0 || matched.length === products.length) return products;
+    pool = matched;
+  }
+  return pool;
+}
+
 export function productsInView(messages: { role: string; content: string }[], products: Product[]): Product[] | undefined {
+  let establishing = -1;
+  let named: Product[] | undefined;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message.role !== "user") continue;
-    const named = nameProducts(message.content, products);
-    if (named.length > 0) return named;
+    const found = nameProducts(message.content, products);
+    if (found.length > 0) {
+      establishing = index;
+      named = found;
+      break;
+    }
   }
-  return undefined;
+  if (!named) return undefined;
+
+  for (let index = messages.length - 1; index > establishing; index -= 1) {
+    const message = messages[index];
+    if (message.role !== "user") continue;
+    if (!hasPointer(message.content)) continue;
+    return narrowedByPointer(message.content, named);
+  }
+  return named;
 }
