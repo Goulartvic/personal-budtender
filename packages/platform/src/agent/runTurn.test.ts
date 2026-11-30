@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { AgentUnavailableError } from "./errors.js";
 import { runTurn, type SearchIntent, type SearchResult, type SpeakPacket } from "./runTurn.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
+import { demoProductReference, fixtureProductReference, PINK_RHINO_REFERENCE_URL } from "../product-references/fixture.js";
+import type { ProductReferenceProvider } from "../product-references/provider.js";
 
 const blueDream: Product = {
   id: "blue-dream-35",
@@ -82,6 +84,15 @@ const sparklingBerry: Product = {
 
 const shop = [blueDream, blueDreamPack, pinkKush, pinkKushPreroll, pinkRhino, sparklingBerry];
 
+const missReference: ProductReferenceProvider = {
+  async loadBrandPage() {
+    return { status: "miss" };
+  },
+  async loadProductPage() {
+    return { status: "miss" };
+  },
+};
+
 async function ask(options: {
   messages: ChatMessage[];
   products?: Product[];
@@ -89,8 +100,11 @@ async function ask(options: {
   intent?: SearchIntent;
   landing?: SearchResult;
   reply?: string;
+  productReference?: ProductReferenceProvider;
 }) {
   const packets: SpeakPacket[] = [];
+  const lookups: { kind: "brand" | "product"; brand: string; productName?: string }[] = [];
+  const productReference = options.productReference ?? missReference;
   const result = await runTurn(
     {
       retailerName: "Demo Cannabis",
@@ -104,9 +118,19 @@ async function ask(options: {
         packets.push(packet);
         return options.reply ?? "We have that.";
       },
+      productReference: {
+        async loadBrandPage(brand) {
+          lookups.push({ kind: "brand", brand });
+          return productReference.loadBrandPage(brand);
+        },
+        async loadProductPage(product) {
+          lookups.push({ kind: "product", brand: product.brand, productName: product.productName });
+          return productReference.loadProductPage(product);
+        },
+      },
     },
   );
-  return { result, packet: packets[0], packets };
+  return { result, packet: packets[0], packets, lookups };
 }
 
 function user(content: string): ChatMessage {
@@ -213,6 +237,7 @@ describe("runTurn", () => {
           speak: async () => {
             throw new Error("down");
           },
+          productReference: missReference,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -225,6 +250,7 @@ describe("runTurn", () => {
         {
           search: async () => ({ intent: "product", products: [] }),
           speak: async () => "",
+          productReference: missReference,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -241,6 +267,7 @@ describe("runTurn", () => {
             error.name = "TimeoutError";
             throw error;
           },
+          productReference: missReference,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -750,5 +777,157 @@ describe("runTurn", () => {
       sources: [{ kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" }],
       warnings: [],
     });
+  });
+
+  it("fills an omitted THC and CBD from the Product Reference, including a price question", async () => {
+    const { result, packet, lookups } = await ask({
+      products: [pinkRhino],
+      messages: [user("How much is the Pure Sunfarms Pink Rhino 3.5 g?")],
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g. THC is 28–35% and CBD is 0–10%.",
+      productReference: demoProductReference(),
+    });
+
+    expect(packet.products).toEqual([
+      {
+        ...pinkRhino,
+        potency: {
+          thc: { min: 28, max: 35, unit: "percent" },
+          cbd: { min: 0, max: 10, unit: "percent" },
+        },
+      },
+    ]);
+    expect(JSON.stringify(packet)).not.toContain("hibuddy");
+    expect(packet.warnings).toEqual([]);
+    expect(lookups).toEqual([
+      { kind: "brand", brand: "Pure Sunfarms" },
+      { kind: "product", brand: "Pure Sunfarms", productName: "Pink Rhino" },
+    ]);
+    expect(result).toEqual({
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g. THC is 28–35% and CBD is 0–10%.",
+      clarifying: false,
+      sources: [
+        { kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" },
+        {
+          kind: "product_reference",
+          provider: "hibuddy",
+          brand: "Pure Sunfarms",
+          productName: "Pink Rhino",
+          url: PINK_RHINO_REFERENCE_URL,
+          attribution: { text: "Data from hibuddy", url: "https://hibuddy.ca/" },
+        },
+      ],
+      warnings: [],
+    });
+  });
+
+  it("keeps a shop potency and fills only the omitted component", async () => {
+    const labelled: Product = {
+      ...pinkRhino,
+      potency: { thc: { min: 22, unit: "percent" } },
+    };
+    const { packet, result, lookups } = await ask({
+      products: [labelled],
+      messages: [user("Pure Sunfarms Pink Rhino 3.5 g")],
+      productReference: demoProductReference(),
+    });
+
+    expect(packet.products).toEqual([
+      {
+        ...labelled,
+        potency: {
+          thc: { min: 22, unit: "percent" },
+          cbd: { min: 0, max: 10, unit: "percent" },
+        },
+      },
+    ]);
+    expect(lookups.map((lookup) => lookup.kind)).toEqual(["brand", "product"]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" },
+      {
+        kind: "product_reference",
+        provider: "hibuddy",
+        brand: "Pure Sunfarms",
+        productName: "Pink Rhino",
+        url: PINK_RHINO_REFERENCE_URL,
+        attribution: { text: "Data from hibuddy", url: "https://hibuddy.ca/" },
+      },
+    ]);
+  });
+
+  it("adds nothing when the product page has no THC or CBD", async () => {
+    const { packet, result, lookups } = await ask({
+      products: [pinkRhino],
+      messages: [user("Pure Sunfarms Pink Rhino 3.5 g")],
+      productReference: fixtureProductReference([
+        {
+          brand: "Pure Sunfarms",
+          products: [{ name: "Pink Rhino", url: PINK_RHINO_REFERENCE_URL, potency: {} }],
+        },
+      ]),
+    });
+
+    expect(packet.products).toEqual([pinkRhino]);
+    expect(packet.warnings).toEqual([]);
+    expect(lookups.map((lookup) => lookup.kind)).toEqual(["brand", "product"]);
+    expect(result.sources).toEqual([{ kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" }]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("returns success with product_reference_unavailable when the page load throws", async () => {
+    const { packet, result, packets } = await ask({
+      products: [pinkRhino],
+      messages: [user("Pure Sunfarms Pink Rhino 3.5 g")],
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g.",
+      productReference: fixtureProductReference([{ brand: "Pure Sunfarms", fail: true }]),
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet.products).toEqual([pinkRhino]);
+    expect(packet.warnings).toEqual([{ code: "product_reference_unavailable" }]);
+    expect(result).toEqual({
+      reply: "Pure Sunfarms Pink Rhino is $38 for 3.5 g.",
+      clarifying: false,
+      sources: [{ kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" }],
+      warnings: [{ code: "product_reference_unavailable" }],
+    });
+  });
+
+  it("does not look up a Product Reference when potency is already printed", async () => {
+    const berry = await ask({
+      products: [sparklingBerry],
+      messages: [user("Cedar Co Sparkling Berry 355 ml")],
+      productReference: demoProductReference(),
+    });
+    const zeroCbd = await ask({
+      products: [pinkKush],
+      messages: [user("Northwind Pink Kush 3.5 g")],
+      productReference: demoProductReference(),
+    });
+
+    expect(berry.lookups).toEqual([]);
+    expect(berry.packet.products).toEqual([sparklingBerry]);
+    expect(zeroCbd.lookups).toEqual([]);
+    expect(zeroCbd.packet.products).toEqual([pinkKush]);
+  });
+
+  it("does not look up a Product Reference for several Products or a list", async () => {
+    const several = await ask({
+      products: [pinkRhino, blueDream],
+      searchProducts: [pinkRhino, blueDream],
+      messages: [user("Something floral")],
+      productReference: demoProductReference(),
+    });
+    const list = await ask({
+      products: [pinkRhino],
+      intent: "list",
+      searchProducts: [pinkRhino],
+      messages: [user("Show me the flower")],
+      productReference: demoProductReference(),
+    });
+
+    expect(several.lookups).toEqual([]);
+    expect(several.packet.products?.[0]).not.toHaveProperty("potency");
+    expect(list.lookups).toEqual([]);
+    expect(list.packet.products).toEqual([pinkRhino]);
   });
 });
