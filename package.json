@@ -1,0 +1,16 @@
+{
+  "name": "budtender",
+  "private": true,
+  "packageManager": "pnpm@10.26.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "pnpm --filter @budtender/platform test",
+    "dev": "pnpm --filter @budtender/platform dev",
+    "chat": "node scripts/chat.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
