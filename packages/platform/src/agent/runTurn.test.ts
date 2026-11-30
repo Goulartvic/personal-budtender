@@ -1451,6 +1451,238 @@ describe("runTurn", () => {
     expect(followUp.result.sources).toEqual(asked.result.sources);
   });
 
+  it("asks which record when two Strain References share a name", async () => {
+    const { packet, result, strainCalls } = await ask({
+      messages: [user("What is Blue Dream like?")],
+      landing: { intent: "strain", strainName: "Blue Dream" },
+      strainReference: fixtureStrainReference([
+        {
+          slug: "blue-dream-buds",
+          name: "Blue Dream",
+          url: "https://www.strainapi.com/blue-dream-buds/",
+          thc: { min: 30 },
+          lineage: "Secret parent",
+          evidence: { thc: "supported", lineage: "supported" },
+        },
+        {
+          slug: "blue-dream",
+          name: "Blue Dream",
+          url: null,
+          aroma: "Sweet blueberry",
+          evidence: { aroma: "reported" },
+        },
+      ]),
+      reply: "Two records are named Blue Dream. Which one, 1 or 2?",
+    });
+
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "strain",
+      clarifying: true,
+      warnings: [],
+      deals: [],
+      strainReference: {
+        match: "possible",
+        records: [
+          { index: 1, strainName: "Blue Dream", url: null },
+          { index: 2, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream-buds/" },
+        ],
+      },
+    });
+    expect(packet).not.toHaveProperty("products");
+    expect(packet).not.toHaveProperty("offers");
+    expect(JSON.stringify(packet)).not.toContain("Secret parent");
+    expect(JSON.stringify(packet)).not.toContain("Sweet blueberry");
+    expect(JSON.stringify(packet)).not.toContain("30");
+    expect(strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+    expect(result).toEqual({
+      reply: "Two records are named Blue Dream. Which one, 1 or 2?",
+      clarifying: true,
+      sources: [
+        {
+          kind: "strain_reference",
+          provider: "strainapi",
+          slug: "blue-dream",
+          strainName: "Blue Dream",
+          url: null,
+          match: "possible",
+          evidence: {},
+          attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+        },
+        {
+          kind: "strain_reference",
+          provider: "strainapi",
+          slug: "blue-dream-buds",
+          strainName: "Blue Dream",
+          url: "https://www.strainapi.com/blue-dream-buds/",
+          match: "possible",
+          evidence: {},
+          attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+        },
+      ],
+      warnings: [],
+    });
+    expect(result).not.toHaveProperty("offers");
+    expect(result).not.toHaveProperty("accessories");
+  });
+
+  it("asks which record when the strain question itself points at one", async () => {
+    const { packet, result, strainCalls } = await ask({
+      messages: [user("What is Blue Dream, the first one? https://www.strainapi.com/blue-dream-buds/")],
+      landing: { intent: "strain", strainName: "Blue Dream" },
+      strainReference: fixtureStrainReference([
+        {
+          slug: "blue-dream-buds",
+          name: "Blue Dream",
+          url: "https://www.strainapi.com/blue-dream-buds/",
+          lineage: "Hidden cross",
+          evidence: { lineage: "supported" },
+        },
+        { slug: "blue-dream", name: "Blue Dream", url: "https://www.strainapi.com/blue-dream/" },
+      ]),
+      reply: "Two records are named Blue Dream. Which one, 1 or 2?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.strainReference).toEqual({
+      match: "possible",
+      records: [
+        { index: 1, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream/" },
+        { index: 2, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream-buds/" },
+      ],
+    });
+    expect(JSON.stringify(packet)).not.toContain("Hidden cross");
+    expect(strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+    expect(result.clarifying).toBe(true);
+    expect(result.sources.map((source) => (source.kind === "strain_reference" ? source.slug : source.kind))).toEqual([
+      "blue-dream",
+      "blue-dream-buds",
+    ]);
+    expect(result).not.toHaveProperty("offers");
+  });
+
+  it("asks which record for a named Product and keeps the shop's facts when the first message also points", async () => {
+    const tied = fixtureStrainReference([
+      {
+        slug: "blue-dream-buds",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+        thc: { min: 99 },
+        lineage: "Hidden cross",
+        evidence: { thc: "supported", lineage: "supported" },
+      },
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        aroma: "Sweet blueberry",
+        evidence: { aroma: "reported" },
+      },
+    ]);
+    const { packet, result, strainCalls } = await ask({
+      products: [blueDream, blueDreamPack, pinkKush],
+      searchProducts: [blueDreamPack, pinkKush],
+      messages: [
+        user(
+          "What's the lineage of the Cedar Co Blue Dream 3.5 g? The first one: https://www.strainapi.com/blue-dream-buds/",
+        ),
+      ],
+      strainReference: tied,
+      reply: "Cedar Co Blue Dream is $32 for 3.5 g. Two records are named Blue Dream. Which one, 1 or 2?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.intent).toBe("product");
+    expect(packet.products).toEqual([blueDream]);
+    expect(packet.strainReference).toEqual({
+      match: "possible",
+      records: [
+        { index: 1, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream/" },
+        { index: 2, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream-buds/" },
+      ],
+    });
+    expect(JSON.stringify(packet.strainReference)).not.toContain("Hidden cross");
+    expect(JSON.stringify(packet.strainReference)).not.toContain("Sweet blueberry");
+    expect(JSON.stringify(packet.strainReference)).not.toContain("99");
+    expect(strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+    expect(result.clarifying).toBe(true);
+    expect(result.reply).toBe(
+      "Cedar Co Blue Dream is $32 for 3.5 g. Two records are named Blue Dream. Which one, 1 or 2?",
+    );
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+      {
+        kind: "strain_reference",
+        provider: "strainapi",
+        slug: "blue-dream",
+        strainName: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        match: "possible",
+        evidence: {},
+        attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+      },
+      {
+        kind: "strain_reference",
+        provider: "strainapi",
+        slug: "blue-dream-buds",
+        strainName: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+        match: "possible",
+        evidence: {},
+        attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+      },
+    ]);
+    expect(result).not.toHaveProperty("offers");
+    expect(packet).not.toHaveProperty("offers");
+  });
+
+  it("asks which Product when the first one is said during a Pink Kush tie", async () => {
+    const { packet, result, strainCalls } = await ask({
+      products: [pinkKush, pinkKushPreroll, blueDream],
+      searchProducts: [pinkKush],
+      messages: [
+        user("Do you have Northwind Pink Kush or Harbour Pink Kush?"),
+        { role: "assistant", content: "Which Pink Kush do you want?" },
+        user("the first one"),
+      ],
+      reply: "Which Pink Kush do you want, the Northwind jar or the Harbour pre-roll?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.intent).toBe("product");
+    expect(packet.products).toEqual([
+      {
+        brand: "Northwind",
+        name: "Pink Kush",
+        category: "flower",
+        size: { amount: 3.5, unit: "g" },
+        labelledType: "indica",
+        strainName: "Pink Kush",
+      },
+      {
+        brand: "Harbour",
+        name: "Pink Kush",
+        category: "pre_roll",
+        size: { amount: 1, unit: "g" },
+        labelledType: "indica",
+        strainName: "Pink Kush",
+      },
+    ]);
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(packet).not.toHaveProperty("offers");
+    expect(strainCalls).toEqual([]);
+    expect(result).toEqual({
+      reply: "Which Pink Kush do you want, the Northwind jar or the Harbour pre-roll?",
+      clarifying: true,
+      sources: [
+        { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
+        { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
+      ],
+      warnings: [],
+    });
+    expect(result).not.toHaveProperty("offers");
+  });
+
   it("adds no strain source when the Match is none", async () => {
     const { packet, result, strainCalls } = await ask({
       messages: [user("What is Pink Kush like?")],

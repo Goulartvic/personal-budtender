@@ -40,7 +40,7 @@ export type StrainReferenceSource = {
   slug: string;
   strainName: string;
   url: string | null;
-  match: "confirmed";
+  match: "confirmed" | "possible";
   evidence: Partial<
     Record<"thc" | "cbd" | "terpenes" | "aroma" | "flavour" | "type" | "lineage", EvidenceState>
   >;
