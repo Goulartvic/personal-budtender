@@ -7,7 +7,7 @@ import type { ChatMessage, LabelledType, PotencyMeasure, Product } from "../cata
 import { selectOffers } from "../catalog/selectOffers.js";
 import { lookupProductReference, type ProductReferenceLookup } from "../product-references/lookup.js";
 import type { ProductReferenceProvider, ProductReferenceSource } from "../product-references/provider.js";
-import { matchStrain, type ConfirmedStrain, type StrainMatch } from "../strains/match.js";
+import { matchStrain, type ConfirmedStrain, type StrainCandidate, type StrainMatch } from "../strains/match.js";
 import type { StrainReferenceProvider, StrainReferenceSource } from "../strains/provider.js";
 import { AgentUnavailableError } from "./errors.js";
 import { productsInView } from "./nameProducts.js";
@@ -40,16 +40,25 @@ export type StrainAttribute = {
   evidence: "supported" | "reported" | "disputed";
 };
 
-export type StrainSpeak = {
-  match: "confirmed" | "none";
-  thc?: StrainAttribute;
-  cbd?: StrainAttribute;
-  terpenes?: StrainAttribute;
-  aroma?: StrainAttribute;
-  flavour?: StrainAttribute;
-  type?: StrainAttribute;
-  lineage?: StrainAttribute;
+export type PossibleStrainRecord = {
+  index: number;
+  strainName: string;
+  url: string | null;
 };
+
+export type StrainSpeak =
+  | {
+      match: "confirmed";
+      thc?: StrainAttribute;
+      cbd?: StrainAttribute;
+      terpenes?: StrainAttribute;
+      aroma?: StrainAttribute;
+      flavour?: StrainAttribute;
+      type?: StrainAttribute;
+      lineage?: StrainAttribute;
+    }
+  | { match: "possible"; records: PossibleStrainRecord[] }
+  | { match: "none" };
 
 export type SpeakAccessory = {
   id?: string;
@@ -280,6 +289,27 @@ function strainAttributes(record: ConfirmedStrain, product?: Product): StrainSpe
   return spoken;
 }
 
+function possiblePacket(records: StrainCandidate[]): PossibleStrainRecord[] {
+  return records.map((record, offset) => ({
+    index: offset + 1,
+    strainName: record.strainName,
+    url: record.url,
+  }));
+}
+
+function possibleSource(record: StrainCandidate): StrainReferenceSource {
+  return {
+    kind: "strain_reference",
+    provider: "strainapi",
+    slug: record.slug,
+    strainName: record.strainName,
+    url: record.url,
+    match: "possible",
+    evidence: {},
+    attribution: STRAIN_ATTRIBUTION,
+  };
+}
+
 function strainSource(record: ConfirmedStrain): StrainReferenceSource {
   const evidence: StrainReferenceSource["evidence"] = {};
   if (record.thc) evidence.thc = record.thc.evidence;
@@ -345,7 +375,7 @@ export async function runTurn(
     landing.intent === "product" || landing.intent === "list" ? firstSeen(landing.products ?? []) : [];
   const products = withheld ? [] : (named ?? fromSearch);
   const intent = withheld ? landing.intent : named ? "product" : landing.intent;
-  const clarifying = intent === "product" && products.length > 1;
+  let clarifying = intent === "product" && products.length > 1;
   const warnings: { code: string }[] = [];
   const spokenProducts: Array<Product | ProductIdentity> = clarifying
     ? products.map(identityOf)
@@ -377,7 +407,7 @@ export async function runTurn(
   }
 
   let strainPacket: StrainSpeak | undefined;
-  let strainRecord: StrainReferenceSource | undefined;
+  const strainRecords: StrainReferenceSource[] = [];
   if (strain?.status === "unavailable") {
     warnings.push({ code: "strain_reference_unavailable" });
   } else if (strain?.status === "none") {
@@ -385,7 +415,11 @@ export async function runTurn(
   } else if (strain?.status === "confirmed") {
     const filled = oneProduct && spokenProducts[0] && !clarifying ? (spokenProducts[0] as Product) : undefined;
     strainPacket = strainAttributes(strain.record, oneProduct ? filled : undefined);
-    strainRecord = strainSource(strain.record);
+    strainRecords.push(strainSource(strain.record));
+  } else if (strain?.status === "possible") {
+    clarifying = true;
+    strainPacket = { match: "possible", records: possiblePacket(strain.records) };
+    strainRecords.push(...strain.records.map(possibleSource));
   }
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
@@ -442,7 +476,10 @@ export async function runTurn(
   return {
     reply,
     clarifying,
-    sources: withStrainReference(withProductReference(sources, referenceSource), strainRecord),
+    sources: strainRecords.reduce(
+      (listed, record) => withStrainReference(listed, record),
+      withProductReference(sources, referenceSource),
+    ),
     warnings,
     ...(offers ? { offers } : {}),
     ...(accessories.length > 0 ? { accessories } : {}),
