@@ -1,5 +1,7 @@
-import type { ChatMessage, Product } from "../catalog/product.js";
+import type { ChatMessage, PotencyMeasure, Product } from "../catalog/product.js";
 import { selectOffers } from "../catalog/selectOffers.js";
+import { lookupProductReference } from "../product-references/lookup.js";
+import type { ProductReferenceProvider, ProductReferenceSource } from "../product-references/provider.js";
 import { AgentUnavailableError } from "./errors.js";
 import { productsInView } from "./nameProducts.js";
 
@@ -24,10 +26,12 @@ export type Offers = {
   alsoLike?: OfferEntry[];
 };
 
+export type TurnSource = RetailerSource | ProductReferenceSource;
+
 export type TurnResult = {
   reply: string;
   clarifying: boolean;
-  sources: RetailerSource[];
+  sources: TurnSource[];
   warnings: { code: string }[];
   offers?: Offers;
 };
@@ -67,6 +71,7 @@ const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect"]);
 export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
   speak: (input: { messages: ChatMessage[]; packet: SpeakPacket }) => Promise<string>;
+  productReference: ProductReferenceProvider;
 };
 
 function firstSeen(products: Product[]): Product[] {
@@ -122,6 +127,43 @@ function readSearch(value: SearchResult): SearchResult {
   return value;
 }
 
+function potencyOmitted(product: Product): boolean {
+  return product.potency?.thc === undefined || product.potency?.cbd === undefined;
+}
+
+function fillOmittedPotency(
+  product: Product,
+  reference: { thc?: PotencyMeasure; cbd?: PotencyMeasure },
+): { product: Product; filled: boolean } {
+  const next = structuredClone(product);
+  const potency = { ...next.potency };
+  let filled = false;
+  if (potency.thc === undefined && reference.thc) {
+    potency.thc = reference.thc;
+    filled = true;
+  }
+  if (potency.cbd === undefined && reference.cbd) {
+    potency.cbd = reference.cbd;
+    filled = true;
+  }
+  if (!filled) return { product: next, filled: false };
+  next.potency = potency;
+  return { product: next, filled: true };
+}
+
+function withProductReference(sources: TurnSource[], reference: ProductReferenceSource | undefined): TurnSource[] {
+  if (!reference) return sources;
+  const seen = sources.some(
+    (source) =>
+      source.kind === "product_reference" &&
+      source.provider === reference.provider &&
+      source.brand === reference.brand &&
+      source.productName === reference.productName,
+  );
+  if (seen) return sources;
+  return [...sources, reference];
+}
+
 async function modelCall<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -144,18 +186,34 @@ export async function runTurn(
   const products = withheld ? [] : (named ?? fromSearch);
   const intent = withheld ? landing.intent : named ? "product" : landing.intent;
   const clarifying = intent === "product" && products.length > 1;
+  const warnings: { code: string }[] = [];
+  const spokenProducts: Array<Product | ProductIdentity> = clarifying
+    ? products.map(identityOf)
+    : products.map((product) => structuredClone(product));
+  let referenceSource: ProductReferenceSource | undefined;
+  if (intent === "product" && products.length === 1 && potencyOmitted(products[0])) {
+    const lookup = await lookupProductReference(
+      { brand: products[0].brand, productName: products[0].name },
+      deps.productReference,
+    );
+    if (lookup.status === "unavailable") {
+      warnings.push({ code: "product_reference_unavailable" });
+    } else if (lookup.status === "hit") {
+      const applied = fillOmittedPotency(products[0], lookup.potency);
+      if (applied.filled) {
+        spokenProducts[0] = applied.product;
+        referenceSource = lookup.source;
+      }
+    }
+  }
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
     intent,
     clarifying,
-    warnings: [],
+    warnings,
   };
   if (!withheld) packet.deals = [];
-  if (products.length > 0) {
-    packet.products = clarifying
-      ? products.map(identityOf)
-      : products.map((product) => structuredClone(product));
-  }
+  if (spokenProducts.length > 0) packet.products = spokenProducts;
   if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
   const reply = await modelCall(async () => {
@@ -172,12 +230,15 @@ export async function runTurn(
   return {
     reply,
     clarifying,
-    sources: products.map((product) => ({
-      kind: "retailer",
-      productId: product.id,
-      productName: product.name,
-    })),
-    warnings: [],
+    sources: withProductReference(
+      products.map((product) => ({
+        kind: "retailer" as const,
+        productId: product.id,
+        productName: product.name,
+      })),
+      referenceSource,
+    ),
+    warnings,
     ...(offers ? { offers } : {}),
   };
 }
