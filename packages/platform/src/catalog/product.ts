@@ -21,6 +21,12 @@ export type Product = {
   potency?: { thc?: PotencyMeasure; cbd?: PotencyMeasure };
   terpenes?: { name: string; percent?: number }[];
   format?: string;
+  accessoryKind?: string;
+  connection?: string;
+  rechargeable?: boolean;
+  includesDosingDevice?: boolean;
+  concentrateCompatible?: boolean;
+  dabable?: boolean;
 };
 
 export type ChatMessage = {

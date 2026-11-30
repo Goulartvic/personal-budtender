@@ -72,8 +72,8 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
   }
-  .sources { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
-  .sources li { font-size: 13px; color: #3f3a34; }
+  .sources, .accessories { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+  .sources li, .accessories li { font-size: 13px; color: #3f3a34; }
   .kind { font-weight: 650; }
   .error {
     border: 1px solid #e4c8c8;
@@ -89,6 +89,25 @@
     color: var(--muted);
   }
   .dev summary { cursor: pointer; }
+  .tray { margin-top: 14px; }
+  .tray p { margin: 0 0 8px; font-size: 14px; }
+  .groups { display: flex; flex-direction: column; gap: 10px; }
+  .group-label {
+    margin: 0 0 6px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .cards { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .card {
+    flex: 0 0 auto;
+    width: 168px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .card strong { display: block; font-size: 14px; font-weight: 650; }
+  .card span { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
   .compose { padding: 18px 0 8px; }
   .composer { display: flex; gap: 8px; }
   .composer input {
@@ -176,6 +195,34 @@ function matchLabel(match) {
   return match;
 }
 
+function formatSize(size) {
+  const base = `${size.amount} ${size.unit}`;
+  return size.count ? `${base} × ${size.count}` : base;
+}
+
+function formatPrice(cents) {
+  const dollars = cents / 100;
+  const text = Number.isInteger(dollars) ? String(dollars) : dollars.toFixed(2);
+  return `$${text}`;
+}
+
+function offerGroup(label, products) {
+  const cards = products.map((product) => {
+    const detail = `${product.brand} · ${formatSize(product.size)} · ${formatPrice(product.priceCents)}`;
+    return `<article class="card"><strong>${esc(product.name)}</strong><span>${esc(detail)}</span></article>`;
+  }).join("");
+  return `<section><p class="group-label">${esc(label)}</p><div class="cards">${cards}</div></section>`;
+}
+
+function pairingHtml(offers) {
+  if (!offers) return "";
+  const groups = [];
+  if (offers.sameStrain?.length) groups.push(offerGroup("Same strain", offers.sameStrain));
+  if (offers.alsoLike?.length) groups.push(offerGroup("You may also like", offers.alsoLike));
+  if (!groups.length) return "";
+  return `<div class="tray"><p>Want anything with that?</p><div class="groups">${groups.join("")}</div></div>`;
+}
+
 function add(html) {
   thread.insertAdjacentHTML("beforeend", html);
   thread.lastElementChild.scrollIntoView({ block: "nearest" });
@@ -188,6 +235,17 @@ function showUser(text) {
 function showError(status, error) {
   const code = error.code || "internal_error";
   add(`<div class="assist"><div class="error"><p class="customer">${esc(customerError(code))}</p><details class="dev"><summary>Platform message</summary><pre class="dev">${esc(platformBlock(status, error))}</pre></details></div></div>`);
+}
+
+function accessoryList(body) {
+  if (body.clarifying || !Array.isArray(body.accessories) || body.accessories.length === 0) return "";
+  const rows = body.accessories.map((item) => {
+    const parts = [item.name, item.brand, item.size ? formatSize(item.size) : ""];
+    if (typeof item.priceCents === "number") parts.push(formatPrice(item.priceCents));
+    if (item.strength) parts.push(item.strength);
+    return `<li>${parts.filter((part) => part !== "").map((part) => esc(part)).join(" · ")}</li>`;
+  }).join("");
+  return `<ul class="accessories">${rows}</ul>`;
 }
 
 function showReply(body) {
@@ -203,7 +261,8 @@ function showReply(body) {
     ? `<div class="kicker">Question for you</div><div class="question"><p class="reply">${esc(body.reply)}</p></div>`
     : `<p class="reply">${esc(body.reply)}</p>`;
   const list = sources ? `<ul class="sources">${sources}</ul>` : "";
-  add(`<div class="assist">${warnings}${reply}${list}</div>`);
+  const tray = body.clarifying ? "" : pairingHtml(body.offers);
+  add(`<div class="assist">${warnings}${reply}${accessoryList(body)}${list}${tray}</div>`);
 }
 
 form.addEventListener("submit", async (event) => {

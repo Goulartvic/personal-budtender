@@ -1,4 +1,10 @@
+import {
+  resolveEligibleAccessories,
+  type AccessoryStrength,
+  type EligibleAccessory,
+} from "../accessories/resolveEligibleAccessories.js";
 import type { ChatMessage, LabelledType, PotencyMeasure, Product } from "../catalog/product.js";
+import { selectOffers } from "../catalog/selectOffers.js";
 import { lookupProductReference, type ProductReferenceLookup } from "../product-references/lookup.js";
 import type { ProductReferenceProvider, ProductReferenceSource } from "../product-references/provider.js";
 import { matchStrain, type ConfirmedStrain, type StrainMatch } from "../strains/match.js";
@@ -10,6 +16,21 @@ export type RetailerSource = {
   kind: "retailer";
   productId: string;
   productName: string;
+};
+
+export type OfferEntry = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  size: Product["size"];
+  priceCents: number;
+  strainName?: string;
+};
+
+export type Offers = {
+  sameStrain?: OfferEntry[];
+  alsoLike?: OfferEntry[];
 };
 
 export type TurnSource = RetailerSource | ProductReferenceSource | StrainReferenceSource;
@@ -30,11 +51,25 @@ export type StrainSpeak = {
   lineage?: StrainAttribute;
 };
 
+export type SpeakAccessory = {
+  id?: string;
+  name: string;
+  brand: string;
+  category?: string;
+  size: Product["size"];
+  priceCents?: number;
+  accessoryKind: string;
+  connection?: string;
+  strength: AccessoryStrength;
+};
+
 export type TurnResult = {
   reply: string;
   clarifying: boolean;
   sources: TurnSource[];
   warnings: { code: string }[];
+  offers?: Offers;
+  accessories?: SpeakAccessory[];
 };
 
 export type SearchIntent = "alert" | "decline" | "redirect" | "product" | "list" | "strain";
@@ -63,6 +98,7 @@ export type SpeakPacket = {
   deals?: unknown[];
   products?: Array<Product | ProductIdentity>;
   reasons?: string[];
+  accessories?: SpeakAccessory[];
   strainReference?: StrainSpeak;
 };
 
@@ -93,6 +129,27 @@ function firstSeen(products: Product[]): Product[] {
   return landed;
 }
 
+function offerEntry(product: Product): OfferEntry {
+  return {
+    id: product.id,
+    name: product.name,
+    brand: product.brand,
+    category: product.category,
+    size: structuredClone(product.size),
+    priceCents: product.priceCents,
+    ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
+  };
+}
+
+function offersFor(product: Product, catalog: Product[]): Offers | undefined {
+  const selected = selectOffers(product, catalog);
+  const offers: Offers = {};
+  if (selected.sameStrain.length > 0) offers.sameStrain = selected.sameStrain.map(offerEntry);
+  if (selected.alsoLike.length > 0) offers.alsoLike = selected.alsoLike.map(offerEntry);
+  if (!offers.sameStrain && !offers.alsoLike) return undefined;
+  return offers;
+}
+
 function identityOf(product: Product): ProductIdentity {
   return {
     brand: product.brand,
@@ -101,6 +158,38 @@ function identityOf(product: Product): ProductIdentity {
     size: structuredClone(product.size),
     ...(product.labelledType !== undefined ? { labelledType: product.labelledType } : {}),
     ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
+  };
+}
+
+function latestUserText(messages: ChatMessage[]): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === "user") return messages[index].content;
+  }
+  return "";
+}
+
+function projectAccessory(item: EligibleAccessory, several: boolean): SpeakAccessory | undefined {
+  const { product, strength } = item;
+  if (!product.accessoryKind) return undefined;
+  if (several) {
+    return {
+      brand: product.brand,
+      name: product.name,
+      accessoryKind: product.accessoryKind,
+      size: structuredClone(product.size),
+      strength,
+    };
+  }
+  return {
+    id: product.id,
+    name: product.name,
+    brand: product.brand,
+    category: product.category,
+    size: structuredClone(product.size),
+    priceCents: product.priceCents,
+    accessoryKind: product.accessoryKind,
+    ...(product.connection !== undefined ? { connection: product.connection } : {}),
+    strength,
   };
 }
 
@@ -309,26 +398,53 @@ export async function runTurn(
   if (spokenProducts.length > 0) packet.products = spokenProducts;
   if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
+  const eligible = withheld
+    ? []
+    : resolveEligibleAccessories({
+        products,
+        catalog: input.products,
+        latestUserMessage: latestUserText(input.messages),
+      });
+  const several = intent === "product" && products.length > 1;
+  const accessories = eligible.flatMap((item) => {
+    const projected = projectAccessory(item, several);
+    return projected ? [projected] : [];
+  });
+  if (accessories.length > 0) packet.accessories = accessories;
+
   const reply = await modelCall(async () => {
     const text = await deps.speak({ messages: input.messages, packet });
     if (typeof text !== "string" || text.trim() === "") throw new AgentUnavailableError();
     return text;
   });
 
+  const offers =
+    intent === "product" && products.length === 1 && !clarifying
+      ? offersFor(products[0], input.products)
+      : undefined;
+
+  const sources: RetailerSource[] = products.map((product) => ({
+    kind: "retailer",
+    productId: product.id,
+    productName: product.name,
+  }));
+  const seen = new Set(sources.map((source) => source.productId));
+  for (const item of eligible) {
+    if (seen.has(item.product.id)) continue;
+    seen.add(item.product.id);
+    sources.push({
+      kind: "retailer",
+      productId: item.product.id,
+      productName: item.product.name,
+    });
+  }
+
   return {
     reply,
     clarifying,
-    sources: withStrainReference(
-      withProductReference(
-        products.map((product) => ({
-          kind: "retailer" as const,
-          productId: product.id,
-          productName: product.name,
-        })),
-        referenceSource,
-      ),
-      strainRecord,
-    ),
+    sources: withStrainReference(withProductReference(sources, referenceSource), strainRecord),
     warnings,
+    ...(offers ? { offers } : {}),
+    ...(accessories.length > 0 ? { accessories } : {}),
   };
 }
