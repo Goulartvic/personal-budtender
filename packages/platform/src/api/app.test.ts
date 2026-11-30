@@ -20,6 +20,21 @@ const productIds = [
   "citrus-spark",
   "sparkling-berry",
   "pink-rhino-35",
+  "kiln-hash",
+  "melt-ice-hash",
+  "slab-shatter",
+  "cartridge-510",
+  "usb-c-disposable",
+  "solo-disposable",
+  "cask-oil",
+  "wick-lighter",
+  "beaker-bong",
+  "clip-lighter",
+  "straight-bong",
+  "battery-510",
+  "pod-battery",
+  "usb-c-cable",
+  "oral-syringe",
 ];
 
 function appWith(runTurn: RunTurn) {

@@ -72,8 +72,8 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
   }
-  .sources { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
-  .sources li { font-size: 13px; color: #3f3a34; }
+  .sources, .accessories { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+  .sources li, .accessories li { font-size: 13px; color: #3f3a34; }
   .kind { font-weight: 650; }
   .error {
     border: 1px solid #e4c8c8;
@@ -237,6 +237,17 @@ function showError(status, error) {
   add(`<div class="assist"><div class="error"><p class="customer">${esc(customerError(code))}</p><details class="dev"><summary>Platform message</summary><pre class="dev">${esc(platformBlock(status, error))}</pre></details></div></div>`);
 }
 
+function accessoryList(body) {
+  if (body.clarifying || !Array.isArray(body.accessories) || body.accessories.length === 0) return "";
+  const rows = body.accessories.map((item) => {
+    const parts = [item.name, item.brand, item.size ? formatSize(item.size) : ""];
+    if (typeof item.priceCents === "number") parts.push(formatPrice(item.priceCents));
+    if (item.strength) parts.push(item.strength);
+    return `<li>${parts.filter((part) => part !== "").map((part) => esc(part)).join(" · ")}</li>`;
+  }).join("");
+  return `<ul class="accessories">${rows}</ul>`;
+}
+
 function showReply(body) {
   const warnings = (body.warnings || []).map((warning) =>
     `<div class="banner">${esc(COPY[warning.code] || warning.code)}<small>${esc(warning.code)}</small></div>`).join("");
@@ -251,7 +262,7 @@ function showReply(body) {
     : `<p class="reply">${esc(body.reply)}</p>`;
   const list = sources ? `<ul class="sources">${sources}</ul>` : "";
   const tray = body.clarifying ? "" : pairingHtml(body.offers);
-  add(`<div class="assist">${warnings}${reply}${list}${tray}</div>`);
+  add(`<div class="assist">${warnings}${reply}${accessoryList(body)}${list}${tray}</div>`);
 }
 
 form.addEventListener("submit", async (event) => {
