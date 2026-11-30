@@ -1636,6 +1636,460 @@ describe("runTurn", () => {
     expect(packet).not.toHaveProperty("offers");
   });
 
+  it("confirms the Strain Reference a later message points at and keeps it on a follow-up", async () => {
+    const strain = fixtureStrainReference([
+      {
+        slug: "blue-dream-buds",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+        lineage: "Secret parent",
+        evidence: { lineage: "supported" },
+      },
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        thc: { min: 17, max: 24 },
+        terpenes: ["Myrcene"],
+        aroma: "Sweet blueberry",
+        evidence: { thc: "supported", terpenes: "reported", aroma: "reported" },
+      },
+    ]);
+    const landing = { intent: "strain" as const, strainName: "Blue Dream" };
+    const pointed = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Two records are named Blue Dream. Which one, 1 or 2?" },
+        user("the first one's THC"),
+      ],
+      landing,
+      strainReference: strain,
+      reply: "That Blue Dream's THC is 17–24%.",
+    });
+
+    expect(pointed.packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "strain",
+      clarifying: false,
+      warnings: [],
+      deals: [],
+      strainReference: {
+        match: "confirmed",
+        thc: { text: "17–24%", evidence: "supported" },
+        terpenes: { text: "Myrcene", evidence: "reported" },
+        aroma: { text: "Sweet blueberry", evidence: "reported" },
+      },
+    });
+    expect(pointed.packet).not.toHaveProperty("products");
+    expect(JSON.stringify(pointed.packet)).not.toContain("Secret parent");
+    expect(pointed.strainCalls).toEqual([
+      { kind: "search", value: "Blue Dream" },
+      { kind: "load", value: "blue-dream" },
+    ]);
+    expect(pointed.result).toEqual({
+      reply: "That Blue Dream's THC is 17–24%.",
+      clarifying: false,
+      sources: [
+        {
+          kind: "strain_reference",
+          provider: "strainapi",
+          slug: "blue-dream",
+          strainName: "Blue Dream",
+          url: "https://www.strainapi.com/blue-dream/",
+          match: "confirmed",
+          evidence: { thc: "supported", terpenes: "reported", aroma: "reported" },
+          attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+        },
+      ],
+      warnings: [],
+    });
+    expect(pointed.result).not.toHaveProperty("offers");
+
+    const kept = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Two records are named Blue Dream. Which one, 1 or 2?" },
+        user("the first one"),
+        { role: "assistant", content: "That Blue Dream's THC is 17–24%." },
+        user("And the terpenes?"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(kept.packet.clarifying).toBe(false);
+    expect(kept.packet.intent).toBe("strain");
+    expect(kept.packet.strainReference).toEqual(pointed.packet.strainReference);
+    expect(kept.packet).not.toHaveProperty("products");
+    expect(kept.result.sources).toEqual(pointed.result.sources);
+
+    const renamed = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "That Blue Dream's THC is 17–24%." },
+        user("Tell me more about Blue Dream"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(renamed.packet.strainReference).toEqual(pointed.packet.strainReference);
+    expect(renamed.packet.clarifying).toBe(false);
+
+    const returned = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "That one." },
+        user("What is Pink Kush like?"),
+        { role: "assistant", content: "Pink Kush is different." },
+        user("What is Blue Dream like?"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(returned.packet.clarifying).toBe(true);
+    expect(returned.packet.strainReference).toMatchObject({ match: "possible" });
+    expect(JSON.stringify(returned.packet)).not.toContain("Sweet blueberry");
+    expect(returned.strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+
+    const longerName = await ask({
+      products: [
+        ...shop,
+        {
+          ...blueDream,
+          id: "blue-dream-muha",
+          name: "Blue Dream Muha",
+          strainName: "Blue Dream Muha",
+        },
+      ],
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "That one." },
+        user("What is Blue Dream Muha like?"),
+        { role: "assistant", content: "That is the other strain." },
+        user("What is Blue Dream like?"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(longerName.packet.clarifying).toBe(true);
+    expect(longerName.packet.strainReference).toMatchObject({ match: "possible" });
+    expect(JSON.stringify(longerName.packet)).not.toContain("Sweet blueberry");
+  });
+
+  it("keeps one Product when a later message confirms its Strain Reference, and still fills an omitted potency", async () => {
+    const strain = fixtureStrainReference([
+      {
+        slug: "blue-dream-buds",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+        aroma: "Hidden berry",
+        evidence: { aroma: "reported" },
+      },
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        terpenes: ["Limonene"],
+        aroma: "Sweet blueberry",
+        evidence: { terpenes: "supported", aroma: "reported" },
+      },
+    ]);
+    const productReference = fixtureProductReference([
+      {
+        brand: "Cedar Co",
+        products: [
+          {
+            name: "Blue Dream",
+            url: "https://hibuddy.ca/product/blue-dream",
+            potency: { cbd: { min: 0, max: 1 } },
+          },
+        ],
+      },
+    ]);
+    const confirmed = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Two records are named Blue Dream. Which one, 1 or 2?" },
+        user("the first one"),
+      ],
+      strainReference: strain,
+      productReference,
+      reply: "Cedar Co Blue Dream is a Blueberry × Haze. The strain notes say sweet blueberry.",
+    });
+    const filled = {
+      ...blueDream,
+      potency: {
+        thc: { min: 17, max: 24, unit: "percent" as const },
+        cbd: { min: 0, max: 1, unit: "percent" as const },
+      },
+    };
+
+    expect(confirmed.packet.clarifying).toBe(false);
+    expect(confirmed.packet.intent).toBe("product");
+    expect(confirmed.packet.products).toEqual([filled]);
+    expect(confirmed.packet.strainReference).toEqual({
+      match: "confirmed",
+      terpenes: { text: "Limonene", evidence: "supported" },
+      aroma: { text: "Sweet blueberry", evidence: "reported" },
+    });
+    expect(JSON.stringify(confirmed.packet)).not.toContain("Hidden berry");
+    expect(confirmed.packet).not.toHaveProperty("offers");
+    expect(confirmed.result.clarifying).toBe(false);
+    expect(confirmed.result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+      {
+        kind: "product_reference",
+        provider: "hibuddy",
+        brand: "Cedar Co",
+        productName: "Blue Dream",
+        url: "https://hibuddy.ca/product/blue-dream",
+        attribution: { text: "Data from hibuddy", url: "https://hibuddy.ca/" },
+      },
+      {
+        kind: "strain_reference",
+        provider: "strainapi",
+        slug: "blue-dream",
+        strainName: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        match: "confirmed",
+        evidence: { terpenes: "supported", aroma: "reported" },
+        attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+      },
+    ]);
+    expect(confirmed.result.offers?.sameStrain?.map((offer) => offer.id)).toEqual(["blue-dream-5pack"]);
+
+    const kept = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "Sweet blueberry." },
+        user("And the terpenes?"),
+      ],
+      strainReference: strain,
+      productReference,
+    });
+    expect(kept.packet.products).toEqual([filled]);
+    expect(kept.packet.clarifying).toBe(false);
+    expect(kept.packet.strainReference).toEqual(confirmed.packet.strainReference);
+    expect(kept.result.offers?.sameStrain?.map((offer) => offer.id)).toEqual(["blue-dream-5pack"]);
+
+    const other = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "Sweet blueberry." },
+        user("the second one"),
+      ],
+      strainReference: strain,
+      productReference,
+    });
+    expect(other.packet.products).toEqual([filled]);
+    expect(other.packet.clarifying).toBe(false);
+    expect(other.packet.strainReference).toEqual({
+      match: "confirmed",
+      aroma: { text: "Hidden berry", evidence: "reported" },
+    });
+    expect(other.result.sources.map((source) => (source.kind === "strain_reference" ? source.slug : source.kind))).toEqual([
+      "retailer",
+      "product_reference",
+      "blue-dream-buds",
+    ]);
+
+    const renamed = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "Sweet blueberry." },
+        user("What's the aroma of the Cedar Co Blue Dream 3.5 g?"),
+      ],
+      strainReference: strain,
+      productReference,
+    });
+    expect(renamed.packet.products).toEqual([filled]);
+    expect(renamed.packet.clarifying).toBe(false);
+    expect(renamed.packet.strainReference).toEqual(confirmed.packet.strainReference);
+
+    const cameBack = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+        { role: "assistant", content: "Sweet blueberry." },
+        user("What's the price of the Northwind Pink Kush 3.5 g?"),
+        { role: "assistant", content: "It's $36." },
+        user("What's the aroma of the Cedar Co Blue Dream 3.5 g?"),
+      ],
+      strainReference: strain,
+      productReference,
+    });
+    expect(cameBack.packet.products).toEqual([filled]);
+    expect(cameBack.packet.clarifying).toBe(true);
+    expect(cameBack.packet.strainReference).toMatchObject({ match: "possible" });
+    expect(JSON.stringify(cameBack.packet.strainReference)).not.toContain("Sweet blueberry");
+    expect(cameBack.result).not.toHaveProperty("offers");
+  });
+
+  it("stays possible when a follow-up has no pointer or the pointer misses", async () => {
+    const strain = fixtureStrainReference([
+      {
+        slug: "blue-dream-buds",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+        lineage: "Secret parent",
+        evidence: { lineage: "supported" },
+      },
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        aroma: "Sweet blueberry",
+        evidence: { aroma: "reported" },
+      },
+    ]);
+    const possible = {
+      match: "possible" as const,
+      records: [
+        { index: 1, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream/" },
+        { index: 2, strainName: "Blue Dream", url: "https://www.strainapi.com/blue-dream-buds/" },
+      ],
+    };
+    const landing = { intent: "strain" as const, strainName: "Blue Dream" };
+
+    const quiet = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("And the terpenes?"),
+      ],
+      landing,
+      strainReference: strain,
+      reply: "Two records are named Blue Dream. Which one, 1 or 2?",
+    });
+    expect(quiet.packet.clarifying).toBe(true);
+    expect(quiet.packet.intent).toBe("strain");
+    expect(quiet.packet.strainReference).toEqual(possible);
+    expect(JSON.stringify(quiet.packet)).not.toContain("Sweet blueberry");
+    expect(quiet.strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+    expect(quiet.result.clarifying).toBe(true);
+    expect(quiet.result).not.toHaveProperty("offers");
+
+    const missed = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("the third one"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(missed.packet.clarifying).toBe(true);
+    expect(missed.packet.strainReference).toEqual(possible);
+    expect(missed.strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+
+    const earlier = await ask({
+      messages: [
+        user("the first one"),
+        { role: "assistant", content: "Which strain?" },
+        user("What is Blue Dream like?"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(earlier.packet.clarifying).toBe(true);
+    expect(earlier.packet.strainReference).toMatchObject({ match: "possible" });
+    expect(earlier.strainCalls).toEqual([{ kind: "search", value: "Blue Dream" }]);
+
+    const product = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("And the terpenes?"),
+      ],
+      strainReference: strain,
+      reply: "Cedar Co Blue Dream is $32. Two records are named Blue Dream. Which one, 1 or 2?",
+    });
+    expect(product.packet.clarifying).toBe(true);
+    expect(product.packet.intent).toBe("product");
+    expect(product.packet.products).toEqual([blueDream]);
+    expect(product.packet.strainReference).toEqual(possible);
+    expect(product.packet).not.toHaveProperty("offers");
+    expect(product.result).not.toHaveProperty("offers");
+    expect(
+      product.result.sources.map((source) => {
+        if (source.kind === "strain_reference") return source.slug;
+        if (source.kind === "retailer") return source.productId;
+        return source.kind;
+      }),
+    ).toEqual(["blue-dream-35", "blue-dream", "blue-dream-buds"]);
+
+    const productMiss = await ask({
+      messages: [
+        user("What's the lineage of the Cedar Co Blue Dream 3.5 g?"),
+        { role: "assistant", content: "Which record?" },
+        user("https://www.strainapi.com/not-a-record"),
+      ],
+      strainReference: strain,
+    });
+    expect(productMiss.packet.products).toEqual([blueDream]);
+    expect(productMiss.packet.clarifying).toBe(true);
+    expect(productMiss.packet.strainReference).toEqual(possible);
+    expect(productMiss.result).not.toHaveProperty("offers");
+  });
+
+  it("leaves the match unconfirmed when the confirming load fails", async () => {
+    const { packet, result, strainCalls } = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Which record?" },
+        user("the first one"),
+      ],
+      landing: { intent: "strain", strainName: "Blue Dream" },
+      strainReference: fixtureStrainReference(
+        [
+          {
+            slug: "blue-dream-buds",
+            name: "Blue Dream",
+            url: "https://www.strainapi.com/blue-dream-buds/",
+            lineage: "Secret parent",
+            evidence: { lineage: "supported" },
+          },
+          {
+            slug: "blue-dream",
+            name: "Blue Dream",
+            url: "https://www.strainapi.com/blue-dream/",
+            aroma: "Sweet blueberry",
+            evidence: { aroma: "reported" },
+          },
+        ],
+        { failDetail: true },
+      ),
+      reply: "I couldn't load the strain notes just now.",
+    });
+
+    expect(packet.warnings).toEqual([{ code: "strain_reference_unavailable" }]);
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(packet.clarifying).toBe(false);
+    expect(JSON.stringify(packet)).not.toContain("Sweet blueberry");
+    expect(result).toEqual({
+      reply: "I couldn't load the strain notes just now.",
+      clarifying: false,
+      sources: [],
+      warnings: [{ code: "strain_reference_unavailable" }],
+    });
+    expect(strainCalls).toEqual([
+      { kind: "search", value: "Blue Dream" },
+      { kind: "load", value: "blue-dream" },
+    ]);
+  });
+
   it("asks which Product when the first one is said during a Pink Kush tie", async () => {
     const { packet, result, strainCalls } = await ask({
       products: [pinkKush, pinkKushPreroll, blueDream],

@@ -8,9 +8,10 @@ import { selectOffers } from "../catalog/selectOffers.js";
 import { lookupProductReference, type ProductReferenceLookup } from "../product-references/lookup.js";
 import type { ProductReferenceProvider, ProductReferenceSource } from "../product-references/provider.js";
 import { matchStrain, type ConfirmedStrain, type StrainCandidate, type StrainMatch } from "../strains/match.js";
+import { normalizeStrainName } from "../strains/normalize.js";
 import type { StrainReferenceProvider, StrainReferenceSource } from "../strains/provider.js";
 import { AgentUnavailableError } from "./errors.js";
-import { productsInView } from "./nameProducts.js";
+import { nameProducts, productsInView } from "./nameProducts.js";
 
 export type RetailerSource = {
   kind: "retailer";
@@ -168,6 +169,90 @@ function identityOf(product: Product): ProductIdentity {
     ...(product.labelledType !== undefined ? { labelledType: product.labelledType } : {}),
     ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
   };
+}
+
+function sameProducts(left: Product[], right: Product[]): boolean {
+  if (left.length !== right.length) return false;
+  const ids = new Set(left.map((product) => product.id));
+  return right.every((product) => ids.has(product.id));
+}
+
+function mentionedStrains(text: string, names: string[]): string[] {
+  let hay = ` ${normalizeStrainName(text)} `;
+  const found: string[] = [];
+  const ordered = [...names].sort(
+    (left, right) => normalizeStrainName(right).length - normalizeStrainName(left).length,
+  );
+  for (const name of ordered) {
+    const wanted = normalizeStrainName(name);
+    if (!wanted) continue;
+    const needle = ` ${wanted} `;
+    if (!hay.includes(needle)) continue;
+    found.push(wanted);
+    hay = hay.split(needle).join(" ");
+  }
+  return found;
+}
+
+function productStreakStart(messages: ChatMessage[], catalog: Product[]): number {
+  let latest = -1;
+  let named: Product[] | undefined;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role !== "user") continue;
+    const found = nameProducts(messages[index].content, catalog);
+    if (found.length === 0) continue;
+    latest = index;
+    named = found;
+    break;
+  }
+  if (!named || latest < 0) return -1;
+  let start = latest;
+  for (let index = latest - 1; index >= 0; index -= 1) {
+    if (messages[index].role !== "user") continue;
+    const found = nameProducts(messages[index].content, catalog);
+    if (found.length === 0) continue;
+    if (!sameProducts(found, named)) break;
+    start = index;
+  }
+  return start;
+}
+
+function strainStreakStart(messages: ChatMessage[], catalog: Product[], strainName: string): number {
+  const current = normalizeStrainName(strainName);
+  const names = [
+    ...new Set(
+      [strainName, ...catalog.map((product) => product.strainName)].filter(
+        (name): name is string => name !== undefined && name.trim().length > 0,
+      ),
+    ),
+  ];
+  let start = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role !== "user") continue;
+    const mentions = mentionedStrains(messages[index].content, names);
+    if (mentions.some((name) => name !== current)) break;
+    if (mentions.includes(current)) start = index;
+  }
+  return start;
+}
+
+function pointerTexts(
+  messages: ChatMessage[],
+  catalog: Product[],
+  named: Product[] | undefined,
+  strainName: string | undefined,
+): string[] {
+  const start = named
+    ? productStreakStart(messages, catalog)
+    : strainName
+      ? strainStreakStart(messages, catalog, strainName)
+      : -1;
+  if (start < 0) return [];
+  const texts: string[] = [];
+  for (let index = start + 1; index < messages.length; index += 1) {
+    if (messages[index].role === "user") texts.push(messages[index].content);
+  }
+  return texts;
 }
 
 function latestUserText(messages: ChatMessage[]): string {
@@ -391,7 +476,11 @@ export async function runTurn(
       ? lookupProductReference({ brand: oneProduct.brand, productName: oneProduct.name }, deps.productReference)
       : Promise.resolve(undefined);
   const strainTask: Promise<StrainMatch | undefined> = strainQuery
-    ? matchStrain(strainQuery, deps.strainReference)
+    ? matchStrain(
+        strainQuery,
+        deps.strainReference,
+        pointerTexts(input.messages, input.products, named, strainQuery),
+      )
     : Promise.resolve(undefined);
   const [lookup, strain] = await Promise.all([productTask, strainTask]);
 
