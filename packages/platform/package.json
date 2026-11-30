@@ -7,7 +7,8 @@
   },
   "scripts": {
     "test": "vitest run",
-    "dev": "tsx src/dev.ts"
+    "dev": "tsx src/dev.ts",
+    "grounding": "tsx src/grounding-cli.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.125",
