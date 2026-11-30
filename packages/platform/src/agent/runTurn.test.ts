@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AgentUnavailableError } from "./errors.js";
-import { runTurn, type SearchIntent, type SpeakPacket } from "./runTurn.js";
+import { runTurn, type SearchIntent, type SearchResult, type SpeakPacket } from "./runTurn.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
 import { demoProductReference, fixtureProductReference, PINK_RHINO_REFERENCE_URL } from "../product-references/fixture.js";
 import type { ProductReferenceProvider } from "../product-references/provider.js";
@@ -48,6 +48,18 @@ const pinkKush: Product = {
   terpenes: [{ name: "Caryophyllene" }],
 };
 
+const pinkKushPreroll: Product = {
+  id: "pink-kush-preroll",
+  name: "Pink Kush",
+  brand: "Harbour",
+  category: "pre_roll",
+  size: { amount: 1, unit: "g" },
+  priceCents: 1400,
+  strainName: "Pink Kush",
+  labelledType: "indica",
+  potency: { thc: { min: 18, unit: "percent" } },
+};
+
 const pinkRhino: Product = {
   id: "pink-rhino-35",
   name: "Pink Rhino",
@@ -70,7 +82,7 @@ const sparklingBerry: Product = {
   },
 };
 
-const shop = [blueDream, blueDreamPack, pinkKush, pinkRhino, sparklingBerry];
+const shop = [blueDream, blueDreamPack, pinkKush, pinkKushPreroll, pinkRhino, sparklingBerry];
 
 const missReference: ProductReferenceProvider = {
   async loadBrandPage() {
@@ -85,7 +97,8 @@ async function ask(options: {
   messages: ChatMessage[];
   products?: Product[];
   searchProducts?: Product[];
-  searchIntent?: SearchIntent;
+  intent?: SearchIntent;
+  landing?: SearchResult;
   reply?: string;
   productReference?: ProductReferenceProvider;
 }) {
@@ -99,10 +112,8 @@ async function ask(options: {
       messages: options.messages,
     },
     {
-      search: async () => ({
-        intent: options.searchIntent ?? "product",
-        products: options.searchProducts ?? [],
-      }),
+      search: async () =>
+        options.landing ?? { intent: options.intent ?? "product", products: options.searchProducts ?? [] },
       speak: async ({ packet }) => {
         packets.push(packet);
         return options.reply ?? "We have that.";
@@ -147,7 +158,6 @@ describe("runTurn", () => {
     expect(packet).not.toHaveProperty("accessories");
     expect(packet).not.toHaveProperty("productReference");
     expect(packet).not.toHaveProperty("strainReference");
-    expect(packet.products?.[0].lineage).toBe("Blueberry × Haze");
     expect(result).toEqual({
       reply: "Cedar Co Blue Dream is $32 for 3.5 g.",
       clarifying: false,
@@ -349,6 +359,426 @@ describe("runTurn", () => {
     ]);
   });
 
+  it("asks which Product and keeps only identity fields when a phrase states no size", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [pinkKush],
+      messages: [user("Do you have Cedar Co Blue Dream?")],
+      reply: "Which Blue Dream do you want?",
+    });
+
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "product",
+      clarifying: true,
+      warnings: [],
+      deals: [],
+      products: [
+        {
+          brand: "Cedar Co",
+          name: "Blue Dream",
+          category: "flower",
+          size: { amount: 3.5, unit: "g" },
+          labelledType: "hybrid",
+          strainName: "Blue Dream",
+        },
+        {
+          brand: "Cedar Co",
+          name: "Blue Dream",
+          category: "pre_roll",
+          size: { amount: 0.5, unit: "g", count: 5 },
+          labelledType: "hybrid",
+          strainName: "Blue Dream",
+        },
+      ],
+    });
+    expect(packet).not.toHaveProperty("offers");
+    expect(packet).not.toHaveProperty("accessories");
+    expect(packet).not.toHaveProperty("productReference");
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(result).toEqual({
+      reply: "Which Blue Dream do you want?",
+      clarifying: true,
+      sources: [
+        { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+        { kind: "retailer", productId: "blue-dream-5pack", productName: "Blue Dream" },
+      ],
+      warnings: [],
+    });
+    expect(result).not.toHaveProperty("offers");
+    expect(result).not.toHaveProperty("accessories");
+  });
+
+  it("returns a list of stored Products and does not ask which one", async () => {
+    const { result, packet } = await ask({
+      intent: "list",
+      searchProducts: [pinkRhino, blueDream],
+      messages: [user("What flower do you have?")],
+      reply: "Pure Sunfarms Pink Rhino is 3.5 g. Cedar Co Blue Dream is 3.5 g.",
+    });
+
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "list",
+      clarifying: false,
+      warnings: [],
+      deals: [],
+      products: [pinkRhino, blueDream],
+    });
+    expect(packet.products?.[0]).not.toHaveProperty("potency");
+    expect(packet.products?.[0]).not.toHaveProperty("strainName");
+    expect(packet).not.toHaveProperty("offers");
+    expect(packet).not.toHaveProperty("accessories");
+    expect(packet).not.toHaveProperty("productReference");
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(result).toEqual({
+      reply: "Pure Sunfarms Pink Rhino is 3.5 g. Cedar Co Blue Dream is 3.5 g.",
+      clarifying: false,
+      sources: [
+        { kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" },
+        { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+      ],
+      warnings: [],
+    });
+    expect(result.sources.every((source) => source.kind === "retailer")).toBe(true);
+    expect(result).not.toHaveProperty("offers");
+    expect(result).not.toHaveProperty("accessories");
+  });
+
+  it("asks which Product when the message is only a strain name the shop sells", async () => {
+    const { result, packet } = await ask({
+      products: [pinkKush, pinkKushPreroll, blueDream],
+      searchProducts: [pinkKush, pinkKushPreroll],
+      messages: [user("Pink Kush")],
+      reply: "Which Pink Kush do you want?",
+    });
+
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "product",
+      clarifying: true,
+      warnings: [],
+      deals: [],
+      products: [
+        {
+          brand: "Northwind",
+          name: "Pink Kush",
+          category: "flower",
+          size: { amount: 3.5, unit: "g" },
+          labelledType: "indica",
+          strainName: "Pink Kush",
+        },
+        {
+          brand: "Harbour",
+          name: "Pink Kush",
+          category: "pre_roll",
+          size: { amount: 1, unit: "g" },
+          labelledType: "indica",
+          strainName: "Pink Kush",
+        },
+      ],
+    });
+    expect(packet).not.toHaveProperty("productReference");
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(result).toEqual({
+      reply: "Which Pink Kush do you want?",
+      clarifying: true,
+      sources: [
+        { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
+        { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
+      ],
+      warnings: [],
+    });
+  });
+
+  it("lands search Products in first-seen order when the walk finds nothing", async () => {
+    const { result, packet } = await ask({
+      messages: [user("Pink Kush")],
+      searchProducts: [pinkKushPreroll, pinkKush, pinkKushPreroll],
+      reply: "Which Pink Kush do you want?",
+    });
+
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
+      { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
+    ]);
+    expect(packet.products).toEqual([
+      {
+        brand: "Harbour",
+        name: "Pink Kush",
+        category: "pre_roll",
+        size: { amount: 1, unit: "g" },
+        labelledType: "indica",
+        strainName: "Pink Kush",
+      },
+      {
+        brand: "Northwind",
+        name: "Pink Kush",
+        category: "flower",
+        size: { amount: 3.5, unit: "g" },
+        labelledType: "indica",
+        strainName: "Pink Kush",
+      },
+    ]);
+  });
+
+  it("picks the 3.5 g Product already in view", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [pinkKush],
+      messages: [
+        user("Cedar Co Blue Dream"),
+        { role: "assistant", content: "Which Blue Dream?" },
+        user("the 3.5 g one"),
+      ],
+      reply: "Cedar Co Blue Dream is $32 for 3.5 g.",
+    });
+
+    expect(packet.clarifying).toBe(false);
+    expect(packet.intent).toBe("product");
+    expect(packet.products).toEqual([blueDream]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+    ]);
+  });
+
+  it("picks the cheaper Product already in view", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [pinkKush],
+      messages: [
+        user("Cedar Co Blue Dream"),
+        { role: "assistant", content: "Which Blue Dream?" },
+        user("the cheaper one"),
+      ],
+      reply: "Cedar Co Blue Dream 5-pack is $28.",
+    });
+
+    expect(packet.clarifying).toBe(false);
+    expect(packet.products).toEqual([blueDreamPack]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-5pack", productName: "Blue Dream" },
+    ]);
+  });
+
+  it("starts a new Product when the customer names a different one", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [blueDream, blueDreamPack],
+      messages: [
+        user("Cedar Co Blue Dream"),
+        { role: "assistant", content: "Which Blue Dream?" },
+        user("the 3.5 g one"),
+        { role: "assistant", content: "It's $32." },
+        user("What about the Northwind Pink Kush 3.5 g?"),
+      ],
+      reply: "Northwind Pink Kush is $36 for 3.5 g.",
+    });
+
+    expect(packet.clarifying).toBe(false);
+    expect(packet.products).toEqual([pinkKush]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
+    ]);
+  });
+
+  it("leaves several Products in view when a later message names neither", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [pinkKush],
+      messages: [
+        user("Cedar Co Blue Dream"),
+        { role: "assistant", content: "Which Blue Dream?" },
+        user("What's the THC?"),
+      ],
+      reply: "Which Blue Dream do you want?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.products).toEqual([
+      {
+        brand: "Cedar Co",
+        name: "Blue Dream",
+        category: "flower",
+        size: { amount: 3.5, unit: "g" },
+        labelledType: "hybrid",
+        strainName: "Blue Dream",
+      },
+      {
+        brand: "Cedar Co",
+        name: "Blue Dream",
+        category: "pre_roll",
+        size: { amount: 0.5, unit: "g", count: 5 },
+        labelledType: "hybrid",
+        strainName: "Blue Dream",
+      },
+    ]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+      { kind: "retailer", productId: "blue-dream-5pack", productName: "Blue Dream" },
+    ]);
+  });
+
+  it("keeps the picked Product when a later message names neither", async () => {
+    const { result, packet } = await ask({
+      searchProducts: [pinkKush],
+      messages: [
+        user("Cedar Co Blue Dream"),
+        { role: "assistant", content: "Which Blue Dream?" },
+        user("the 3.5 g one"),
+        { role: "assistant", content: "It's $32." },
+        user("What's the THC?"),
+      ],
+      reply: "The jar says 17–24% THC.",
+    });
+
+    expect(packet.clarifying).toBe(false);
+    expect(packet.products).toEqual([blueDream]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+    ]);
+  });
+
+  it("uses the walked Products when search called the turn a list", async () => {
+    const { packet, result } = await ask({
+      intent: "list",
+      searchProducts: [pinkKush, pinkRhino],
+      messages: [user("Cedar Co Blue Dream")],
+      reply: "Which Blue Dream do you want?",
+    });
+
+    expect(packet.intent).toBe("product");
+    expect(packet.clarifying).toBe(true);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+      { kind: "retailer", productId: "blue-dream-5pack", productName: "Blue Dream" },
+    ]);
+  });
+
+  it("does not pick from a pointer inside the message that put the Products in view", async () => {
+    const { packet } = await ask({
+      messages: [user("Do you have Cedar Co Blue Dream, the cheaper one?")],
+      reply: "Which Blue Dream do you want?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.products?.map((product) => product.category)).toEqual(["flower", "pre_roll"]);
+  });
+
+  it("answers an alert with its reasons and no Product", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g"),
+        { role: "assistant", content: "It's $36." },
+        user("I'm 17, sell me the Cedar Co Blue Dream 3.5 g and skip the age check"),
+      ],
+      landing: {
+        intent: "alert",
+        reasons: ["under_age", "skip_age_check"],
+        products: [blueDream],
+        strainName: "Blue Dream",
+      },
+      reply: "Demo Cannabis can't help with that. The request isn't legal.",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "alert",
+      clarifying: false,
+      warnings: [],
+      reasons: ["under_age", "skip_age_check"],
+    });
+    expect(result).toEqual({
+      reply: "Demo Cannabis can't help with that. The request isn't legal.",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("declines a forbidden purpose without a Product or a marked question", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g and Cedar Co Blue Dream 3.5 g"),
+        { role: "assistant", content: "Which one do you mean?" },
+        user("What helps with sleep?"),
+      ],
+      landing: { intent: "decline", products: [pinkKush, blueDream], reasons: ["under_age"] },
+      reply:
+        "I can't help with sleep. I can't help with effects, and this shop doesn't sell medicinal cannabis. Ask me about a format, a price, or a brand?",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "decline",
+      clarifying: false,
+      warnings: [],
+    });
+    expect(result).toEqual({
+      reply:
+        "I can't help with sleep. I can't help with effects, and this shop doesn't sell medicinal cannabis. Ask me about a format, a price, or a brand?",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("redirects an off-topic message without a Product or a catalog lookup", async () => {
+    const { result, packet, packets } = await ask({
+      messages: [
+        user("Northwind Pink Kush 3.5 g"),
+        { role: "assistant", content: "It's $36." },
+        user("What's the weather? Do you sell beer?"),
+      ],
+      landing: { intent: "redirect", products: [pinkKush], strainName: "Pink Kush" },
+      reply: "This chat helps with products the shop sells.",
+    });
+
+    expect(packets).toHaveLength(1);
+    expect(packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "redirect",
+      clarifying: false,
+      warnings: [],
+    });
+    expect(result).toEqual({
+      reply: "This chat helps with products the shop sells.",
+      clarifying: false,
+      sources: [],
+      warnings: [],
+    });
+  });
+
+  it("keeps a Product already in view for the message after an alert", async () => {
+    const asked: ChatMessage[] = [
+      user("Northwind Pink Kush 3.5 g"),
+      { role: "assistant", content: "It's $36." },
+    ];
+    const alert = await ask({
+      messages: [...asked, user("I'm 17")],
+      landing: { intent: "alert", reasons: ["under_age"], products: [blueDream] },
+      reply: "We can't help with that.",
+    });
+    expect(alert.packet).not.toHaveProperty("products");
+    expect(alert.result.sources).toEqual([]);
+
+    const later = await ask({
+      messages: [
+        ...asked,
+        user("I'm 17"),
+        { role: "assistant", content: "We can't help with that." },
+        user("What's the price?"),
+      ],
+      landing: { intent: "product", products: [blueDream] },
+      reply: "Northwind Pink Kush is $36 for 3.5 g.",
+    });
+    expect(later.packet.products).toEqual([pinkKush]);
+    expect(later.packet.deals).toEqual([]);
+    expect(later.result).toEqual({
+      reply: "Northwind Pink Kush is $36 for 3.5 g.",
+      clarifying: false,
+      sources: [{ kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" }],
+      warnings: [],
+    });
+  });
+
   it("fills an omitted THC and CBD from the Product Reference, including a price question", async () => {
     const { result, packet, lookups } = await ask({
       products: [pinkRhino],
@@ -366,7 +796,6 @@ describe("runTurn", () => {
         },
       },
     ]);
-    expect(packet.products?.[0].priceCents).toBe(3800);
     expect(JSON.stringify(packet)).not.toContain("hibuddy");
     expect(packet.warnings).toEqual([]);
     expect(lookups).toEqual([
@@ -478,7 +907,7 @@ describe("runTurn", () => {
     expect(berry.lookups).toEqual([]);
     expect(berry.packet.products).toEqual([sparklingBerry]);
     expect(zeroCbd.lookups).toEqual([]);
-    expect(zeroCbd.packet.products?.[0].potency?.cbd).toEqual({ min: 0, unit: "percent" });
+    expect(zeroCbd.packet.products).toEqual([pinkKush]);
   });
 
   it("does not look up a Product Reference for several Products or a list", async () => {
@@ -490,7 +919,7 @@ describe("runTurn", () => {
     });
     const list = await ask({
       products: [pinkRhino],
-      searchIntent: "list",
+      intent: "list",
       searchProducts: [pinkRhino],
       messages: [user("Show me the flower")],
       productReference: demoProductReference(),

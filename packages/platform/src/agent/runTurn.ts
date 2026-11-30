@@ -28,23 +28,56 @@ export type SearchResult = {
   reasons?: string[];
 };
 
+export type ProductIdentity = {
+  brand: string;
+  name: string;
+  category: string;
+  size: Product["size"];
+  labelledType?: Product["labelledType"];
+  strainName?: string;
+};
+
 export type SpeakPacket = {
   retailerName: string;
   intent: SearchIntent;
   clarifying: boolean;
   warnings: { code: string }[];
-  deals: unknown[];
-  products?: Product[];
+  deals?: unknown[];
+  products?: Array<Product | ProductIdentity>;
   reasons?: string[];
 };
 
 const INTENTS = new Set<SearchIntent>(["alert", "decline", "redirect", "product", "list", "strain"]);
+
+const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect"]);
 
 export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
   speak: (input: { messages: ChatMessage[]; packet: SpeakPacket }) => Promise<string>;
   productReference: ProductReferenceProvider;
 };
+
+function firstSeen(products: Product[]): Product[] {
+  const seen = new Set<string>();
+  const landed: Product[] = [];
+  for (const product of products) {
+    if (seen.has(product.id)) continue;
+    seen.add(product.id);
+    landed.push(product);
+  }
+  return landed;
+}
+
+function identityOf(product: Product): ProductIdentity {
+  return {
+    brand: product.brand,
+    name: product.name,
+    category: product.category,
+    size: structuredClone(product.size),
+    ...(product.labelledType !== undefined ? { labelledType: product.labelledType } : {}),
+    ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
+  };
+}
 
 function readSearch(value: SearchResult): SearchResult {
   if (!value || typeof value !== "object" || !INTENTS.has(value.intent)) {
@@ -108,24 +141,31 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const search = await modelCall(() => deps.search({ messages: input.messages, products: input.products }));
   const landing = readSearch(search);
-  const named = productsInView(input.messages, input.products);
-  const products = named ?? (landing.intent === "product" || landing.intent === "list" ? (landing.products ?? []) : []);
-  const clarifying = products.length > 1;
+  const withheld = WITHHELD.has(landing.intent);
+  const named = withheld ? undefined : productsInView(input.messages, input.products);
+  const fromSearch =
+    landing.intent === "product" || landing.intent === "list" ? firstSeen(landing.products ?? []) : [];
+  const products = withheld ? [] : (named ?? fromSearch);
+  const intent = withheld ? landing.intent : named ? "product" : landing.intent;
+  const clarifying = intent === "product" && products.length > 1;
   const warnings: { code: string }[] = [];
-  let spokenProducts = products.map((product) => structuredClone(product));
+  const spokenProducts: Array<Product | ProductIdentity> = clarifying
+    ? products.map(identityOf)
+    : products.map((product) => structuredClone(product));
   let referenceSource: ProductReferenceSource | undefined;
-  const intent = named ? "product" : landing.intent;
-  if (intent === "product" && spokenProducts.length === 1 && potencyOmitted(spokenProducts[0])) {
+  if (intent === "product" && products.length === 1 && potencyOmitted(products[0])) {
     const lookup = await lookupProductReference(
-      { brand: spokenProducts[0].brand, productName: spokenProducts[0].name },
+      { brand: products[0].brand, productName: products[0].name },
       deps.productReference,
     );
     if (lookup.status === "unavailable") {
       warnings.push({ code: "product_reference_unavailable" });
     } else if (lookup.status === "hit") {
-      const applied = fillOmittedPotency(spokenProducts[0], lookup.potency);
-      spokenProducts = [applied.product];
-      if (applied.filled) referenceSource = lookup.source;
+      const applied = fillOmittedPotency(products[0], lookup.potency);
+      if (applied.filled) {
+        spokenProducts[0] = applied.product;
+        referenceSource = lookup.source;
+      }
     }
   }
   const packet: SpeakPacket = {
@@ -133,10 +173,10 @@ export async function runTurn(
     intent,
     clarifying,
     warnings,
-    deals: [],
   };
+  if (!withheld) packet.deals = [];
   if (spokenProducts.length > 0) packet.products = spokenProducts;
-  if (packet.intent === "alert" && landing.reasons) packet.reasons = landing.reasons;
+  if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 
   const reply = await modelCall(async () => {
     const text = await deps.speak({ messages: input.messages, packet });
