@@ -3,10 +3,12 @@ import {
   type AccessoryStrength,
   type EligibleAccessory,
 } from "../accessories/resolveEligibleAccessories.js";
-import type { ChatMessage, PotencyMeasure, Product } from "../catalog/product.js";
+import type { ChatMessage, LabelledType, PotencyMeasure, Product } from "../catalog/product.js";
 import { selectOffers } from "../catalog/selectOffers.js";
-import { lookupProductReference } from "../product-references/lookup.js";
+import { lookupProductReference, type ProductReferenceLookup } from "../product-references/lookup.js";
 import type { ProductReferenceProvider, ProductReferenceSource } from "../product-references/provider.js";
+import { matchStrain, type ConfirmedStrain, type StrainMatch } from "../strains/match.js";
+import type { StrainReferenceProvider, StrainReferenceSource } from "../strains/provider.js";
 import { AgentUnavailableError } from "./errors.js";
 import { productsInView } from "./nameProducts.js";
 
@@ -31,7 +33,23 @@ export type Offers = {
   alsoLike?: OfferEntry[];
 };
 
-export type TurnSource = RetailerSource | ProductReferenceSource;
+export type TurnSource = RetailerSource | ProductReferenceSource | StrainReferenceSource;
+
+export type StrainAttribute = {
+  text: string;
+  evidence: "supported" | "reported" | "disputed";
+};
+
+export type StrainSpeak = {
+  match: "confirmed" | "none";
+  thc?: StrainAttribute;
+  cbd?: StrainAttribute;
+  terpenes?: StrainAttribute;
+  aroma?: StrainAttribute;
+  flavour?: StrainAttribute;
+  type?: StrainAttribute;
+  lineage?: StrainAttribute;
+};
 
 export type SpeakAccessory = {
   id?: string;
@@ -81,6 +99,7 @@ export type SpeakPacket = {
   products?: Array<Product | ProductIdentity>;
   reasons?: string[];
   accessories?: SpeakAccessory[];
+  strainReference?: StrainSpeak;
 };
 
 const INTENTS = new Set<SearchIntent>(["alert", "decline", "redirect", "product", "list", "strain"]);
@@ -91,7 +110,13 @@ export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
   speak: (input: { messages: ChatMessage[]; packet: SpeakPacket }) => Promise<string>;
   productReference: ProductReferenceProvider;
+  strainReference: StrainReferenceProvider;
 };
+
+const STRAIN_ATTRIBUTION = {
+  text: "Data provided by StrainAPI",
+  url: "https://www.strainapi.com/",
+} as const;
 
 function firstSeen(products: Product[]): Product[] {
   const seen = new Set<string>();
@@ -202,6 +227,80 @@ function fillOmittedPotency(
   return { product: next, filled: true };
 }
 
+function potencyText(value: { min?: number; max?: number }): string | undefined {
+  if (value.min !== undefined && value.max !== undefined && value.min !== value.max) {
+    return `${value.min}\u2013${value.max}%`;
+  }
+  if (value.min !== undefined) return `${value.min}%`;
+  if (value.max !== undefined) return `up to ${value.max}%`;
+  return undefined;
+}
+
+function strainFamily(type: string): "indica" | "sativa" | "hybrid" | undefined {
+  const text = type.toLowerCase();
+  const indica = text.includes("indica");
+  const sativa = text.includes("sativa");
+  if (indica && !sativa) return "indica";
+  if (sativa && !indica) return "sativa";
+  if (text.includes("hybrid")) return "hybrid";
+  return undefined;
+}
+
+function typeContradicts(label: LabelledType | undefined, typeText: string): boolean {
+  if (!label) return false;
+  const family = strainFamily(typeText);
+  if (!family || label === "blend") return true;
+  if (label === "hybrid") return family !== "hybrid";
+  return family !== label;
+}
+
+function strainAttributes(record: ConfirmedStrain, product?: Product): StrainSpeak {
+  const spoken: StrainSpeak = { match: "confirmed" };
+  if ((!product || product.potency?.thc === undefined) && record.thc) {
+    const text = potencyText(record.thc);
+    if (text) spoken.thc = { text, evidence: record.thc.evidence };
+  }
+  if ((!product || product.potency?.cbd === undefined) && record.cbd) {
+    const text = potencyText(record.cbd);
+    if (text) spoken.cbd = { text, evidence: record.cbd.evidence };
+  }
+  if (record.terpenes) {
+    const printed = new Set((product?.terpenes ?? []).map((item) => item.name.trim().toLowerCase()));
+    const names = record.terpenes.names.filter((name) => !printed.has(name.trim().toLowerCase()));
+    if (names.length > 0) spoken.terpenes = { text: names.join(", "), evidence: record.terpenes.evidence };
+  }
+  if (record.aroma) spoken.aroma = { text: record.aroma.text, evidence: record.aroma.evidence };
+  if (record.flavour) spoken.flavour = { text: record.flavour.text, evidence: record.flavour.evidence };
+  if (record.type && !typeContradicts(product?.labelledType, record.type.text)) {
+    spoken.type = { text: record.type.text, evidence: record.type.evidence };
+  }
+  if ((!product || product.lineage === undefined) && record.lineage) {
+    spoken.lineage = { text: record.lineage.text, evidence: record.lineage.evidence };
+  }
+  return spoken;
+}
+
+function strainSource(record: ConfirmedStrain): StrainReferenceSource {
+  const evidence: StrainReferenceSource["evidence"] = {};
+  if (record.thc) evidence.thc = record.thc.evidence;
+  if (record.cbd) evidence.cbd = record.cbd.evidence;
+  if (record.terpenes) evidence.terpenes = record.terpenes.evidence;
+  if (record.aroma) evidence.aroma = record.aroma.evidence;
+  if (record.flavour) evidence.flavour = record.flavour.evidence;
+  if (record.type) evidence.type = record.type.evidence;
+  if (record.lineage) evidence.lineage = record.lineage.evidence;
+  return {
+    kind: "strain_reference",
+    provider: "strainapi",
+    slug: record.slug,
+    strainName: record.strainName,
+    url: record.url,
+    match: "confirmed",
+    evidence,
+    attribution: STRAIN_ATTRIBUTION,
+  };
+}
+
 function withProductReference(sources: TurnSource[], reference: ProductReferenceSource | undefined): TurnSource[] {
   if (!reference) return sources;
   const seen = sources.some(
@@ -210,6 +309,16 @@ function withProductReference(sources: TurnSource[], reference: ProductReference
       source.provider === reference.provider &&
       source.brand === reference.brand &&
       source.productName === reference.productName,
+  );
+  if (seen) return sources;
+  return [...sources, reference];
+}
+
+function withStrainReference(sources: TurnSource[], reference: StrainReferenceSource | undefined): TurnSource[] {
+  if (!reference) return sources;
+  const seen = sources.some(
+    (source) =>
+      source.kind === "strain_reference" && source.provider === reference.provider && source.slug === reference.slug,
   );
   if (seen) return sources;
   return [...sources, reference];
@@ -241,21 +350,42 @@ export async function runTurn(
   const spokenProducts: Array<Product | ProductIdentity> = clarifying
     ? products.map(identityOf)
     : products.map((product) => structuredClone(product));
+  const oneProduct = intent === "product" && products.length === 1 ? products[0] : undefined;
+  const strainQuery = oneProduct
+    ? oneProduct.strainName?.trim() || undefined
+    : intent === "strain"
+      ? landing.strainName?.trim() || undefined
+      : undefined;
+  const productTask: Promise<ProductReferenceLookup | undefined> =
+    oneProduct && potencyOmitted(oneProduct)
+      ? lookupProductReference({ brand: oneProduct.brand, productName: oneProduct.name }, deps.productReference)
+      : Promise.resolve(undefined);
+  const strainTask: Promise<StrainMatch | undefined> = strainQuery
+    ? matchStrain(strainQuery, deps.strainReference)
+    : Promise.resolve(undefined);
+  const [lookup, strain] = await Promise.all([productTask, strainTask]);
+
   let referenceSource: ProductReferenceSource | undefined;
-  if (intent === "product" && products.length === 1 && potencyOmitted(products[0])) {
-    const lookup = await lookupProductReference(
-      { brand: products[0].brand, productName: products[0].name },
-      deps.productReference,
-    );
-    if (lookup.status === "unavailable") {
-      warnings.push({ code: "product_reference_unavailable" });
-    } else if (lookup.status === "hit") {
-      const applied = fillOmittedPotency(products[0], lookup.potency);
-      if (applied.filled) {
-        spokenProducts[0] = applied.product;
-        referenceSource = lookup.source;
-      }
+  if (lookup?.status === "unavailable") {
+    warnings.push({ code: "product_reference_unavailable" });
+  } else if (lookup?.status === "hit" && oneProduct) {
+    const applied = fillOmittedPotency(oneProduct, lookup.potency);
+    if (applied.filled) {
+      spokenProducts[0] = applied.product;
+      referenceSource = lookup.source;
     }
+  }
+
+  let strainPacket: StrainSpeak | undefined;
+  let strainRecord: StrainReferenceSource | undefined;
+  if (strain?.status === "unavailable") {
+    warnings.push({ code: "strain_reference_unavailable" });
+  } else if (strain?.status === "none") {
+    strainPacket = { match: "none" };
+  } else if (strain?.status === "confirmed") {
+    const filled = oneProduct && spokenProducts[0] && !clarifying ? (spokenProducts[0] as Product) : undefined;
+    strainPacket = strainAttributes(strain.record, oneProduct ? filled : undefined);
+    strainRecord = strainSource(strain.record);
   }
   const packet: SpeakPacket = {
     retailerName: input.retailerName,
@@ -263,6 +393,7 @@ export async function runTurn(
     clarifying,
     warnings,
   };
+  if (strainPacket) packet.strainReference = strainPacket;
   if (!withheld) packet.deals = [];
   if (spokenProducts.length > 0) packet.products = spokenProducts;
   if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
@@ -311,7 +442,7 @@ export async function runTurn(
   return {
     reply,
     clarifying,
-    sources: withProductReference(sources, referenceSource),
+    sources: withStrainReference(withProductReference(sources, referenceSource), strainRecord),
     warnings,
     ...(offers ? { offers } : {}),
     ...(accessories.length > 0 ? { accessories } : {}),

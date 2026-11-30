@@ -5,6 +5,8 @@ import { loadFixture } from "../catalog/loadFixture.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
 import { demoProductReference, fixtureProductReference, PINK_RHINO_REFERENCE_URL } from "../product-references/fixture.js";
 import type { ProductReferenceProvider } from "../product-references/provider.js";
+import { fixtureStrainReference } from "../strains/fixture.js";
+import type { StrainReferenceProvider } from "../strains/provider.js";
 
 const blueDream: Product = {
   id: "blue-dream-35",
@@ -94,6 +96,15 @@ const missReference: ProductReferenceProvider = {
   },
 };
 
+const missStrain: StrainReferenceProvider = {
+  async searchStrains() {
+    return { status: "miss" };
+  },
+  async loadStrain() {
+    return { status: "miss" };
+  },
+};
+
 async function ask(options: {
   messages: ChatMessage[];
   products?: Product[];
@@ -102,10 +113,13 @@ async function ask(options: {
   landing?: SearchResult;
   reply?: string;
   productReference?: ProductReferenceProvider;
+  strainReference?: StrainReferenceProvider;
 }) {
   const packets: SpeakPacket[] = [];
   const lookups: { kind: "brand" | "product"; brand: string; productName?: string }[] = [];
+  const strainCalls: { kind: "search" | "load"; value: string }[] = [];
   const productReference = options.productReference ?? missReference;
+  const strainReference = options.strainReference ?? missStrain;
   const result = await runTurn(
     {
       retailerName: "Demo Cannabis",
@@ -129,9 +143,19 @@ async function ask(options: {
           return productReference.loadProductPage(product);
         },
       },
+      strainReference: {
+        async searchStrains(query) {
+          strainCalls.push({ kind: "search", value: query });
+          return strainReference.searchStrains(query);
+        },
+        async loadStrain(slug) {
+          strainCalls.push({ kind: "load", value: slug });
+          return strainReference.loadStrain(slug);
+        },
+      },
     },
   );
-  return { result, packet: packets[0], packets, lookups };
+  return { result, packet: packets[0], packets, lookups, strainCalls };
 }
 
 function user(content: string): ChatMessage {
@@ -154,11 +178,11 @@ describe("runTurn", () => {
       warnings: [],
       deals: [],
       products: [blueDream],
+      strainReference: { match: "none" },
     });
     expect(packet).not.toHaveProperty("offers");
     expect(packet).not.toHaveProperty("accessories");
     expect(packet).not.toHaveProperty("productReference");
-    expect(packet).not.toHaveProperty("strainReference");
     expect(result).toEqual({
       reply: "Cedar Co Blue Dream is $32 for 3.5 g.",
       clarifying: false,
@@ -340,6 +364,7 @@ describe("runTurn", () => {
             throw new Error("down");
           },
           productReference: missReference,
+          strainReference: missStrain,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -353,6 +378,7 @@ describe("runTurn", () => {
           search: async () => ({ intent: "product", products: [] }),
           speak: async () => "",
           productReference: missReference,
+          strainReference: missStrain,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -370,6 +396,7 @@ describe("runTurn", () => {
             throw error;
           },
           productReference: missReference,
+          strainReference: missStrain,
         },
       ),
     ).rejects.toBeInstanceOf(AgentUnavailableError);
@@ -1325,6 +1352,404 @@ describe("runTurn", () => {
       "wick-lighter",
       "product_reference",
     ]);
+  });
+
+  it("answers a confirmed strain question with sayable attributes only", async () => {
+    const strain = fixtureStrainReference([
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream/",
+        thc: { min: 17, max: 24 },
+        cbd: { max: 1 },
+        terpenes: ["beta-Myrcene", "alpha-Pinene"],
+        aroma: "Sweet blueberry",
+        flavour: "Ripe blueberry",
+        type: "Sativa-dominant hybrid",
+        lineage: "Blueberry × Haze",
+        effects: ["Cerebral euphoria"],
+        description: "Blue Dream is a celebrated cultivar with 30% THC hidden in prose.",
+        evidence: {
+          thc: "supported",
+          cbd: "supported",
+          terpenes: "supported",
+          aroma: "reported",
+          flavour: "disputed",
+          type: "insufficient_data",
+          lineage: "supported",
+          effects: "reported",
+          description: "supported",
+        },
+      },
+    ]);
+    const landing = { intent: "strain" as const, strainName: "Blue Dream" };
+    const asked = await ask({
+      messages: [user("What is Blue Dream like?")],
+      landing,
+      strainReference: strain,
+      reply: "Blue Dream's THC is 17–24%.",
+    });
+
+    expect(asked.packet).toEqual({
+      retailerName: "Demo Cannabis",
+      intent: "strain",
+      clarifying: false,
+      warnings: [],
+      deals: [],
+      strainReference: {
+        match: "confirmed",
+        thc: { text: "17–24%", evidence: "supported" },
+        cbd: { text: "up to 1%", evidence: "supported" },
+        terpenes: { text: "beta-Myrcene, alpha-Pinene", evidence: "supported" },
+        aroma: { text: "Sweet blueberry", evidence: "reported" },
+        flavour: { text: "Ripe blueberry", evidence: "disputed" },
+        lineage: { text: "Blueberry × Haze", evidence: "supported" },
+      },
+    });
+    expect(asked.packet).not.toHaveProperty("products");
+    expect(JSON.stringify(asked.packet)).not.toContain("Cerebral euphoria");
+    expect(JSON.stringify(asked.packet)).not.toContain("celebrated cultivar");
+    expect(JSON.stringify(asked.packet)).not.toContain("insufficient_data");
+    expect(asked.lookups).toEqual([]);
+    expect(asked.result).toEqual({
+      reply: "Blue Dream's THC is 17–24%.",
+      clarifying: false,
+      sources: [
+        {
+          kind: "strain_reference",
+          provider: "strainapi",
+          slug: "blue-dream",
+          strainName: "Blue Dream",
+          url: "https://www.strainapi.com/blue-dream/",
+          match: "confirmed",
+          evidence: {
+            thc: "supported",
+            cbd: "supported",
+            terpenes: "supported",
+            aroma: "reported",
+            flavour: "disputed",
+            lineage: "supported",
+          },
+          attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+        },
+      ],
+      warnings: [],
+    });
+
+    const followUp = await ask({
+      messages: [
+        user("What is Blue Dream like?"),
+        { role: "assistant", content: "Blue Dream's THC is 17–24%." },
+        user("And the terpenes?"),
+      ],
+      landing,
+      strainReference: strain,
+    });
+    expect(followUp.packet.intent).toBe("strain");
+    expect(followUp.packet.strainReference).toEqual(asked.packet.strainReference);
+    expect(followUp.packet).not.toHaveProperty("products");
+    expect(followUp.result.sources).toEqual(asked.result.sources);
+  });
+
+  it("adds no strain source when the Match is none", async () => {
+    const { packet, result, strainCalls } = await ask({
+      messages: [user("What is Pink Kush like?")],
+      landing: { intent: "strain", strainName: "Pink Kush" },
+      strainReference: fixtureStrainReference([
+        { slug: "wedding-fritter", name: "Wedding Fritter", url: "https://www.strainapi.com/wedding-fritter/" },
+      ]),
+    });
+
+    expect(packet.strainReference).toEqual({ match: "none" });
+    expect(packet.warnings).toEqual([]);
+    expect(packet).not.toHaveProperty("products");
+    expect(result.sources).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(strainCalls).toEqual([{ kind: "search", value: "Pink Kush" }]);
+  });
+
+  it("confirms nothing when a strain landing has no strain name", async () => {
+    const { packet, result, strainCalls } = await ask({
+      messages: [user("What is that strain like?")],
+      landing: { intent: "strain" },
+      strainReference: fixtureStrainReference([
+        { slug: "blue-dream", name: "Blue Dream", url: "https://www.strainapi.com/blue-dream/" },
+      ]),
+    });
+
+    expect(strainCalls).toEqual([]);
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(packet).not.toHaveProperty("products");
+    expect(result.sources).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("does not call the strain provider for a Product with no strain name", async () => {
+    const { packet, result, lookups, strainCalls } = await ask({
+      products: [pinkRhino],
+      messages: [user("What's the THC on Pure Sunfarms Pink Rhino 3.5g?")],
+      productReference: demoProductReference(),
+      strainReference: fixtureStrainReference([
+        {
+          slug: "pink-rhino",
+          name: "Pink Rhino",
+          url: "https://www.strainapi.com/pink-rhino/",
+          thc: { min: 10 },
+          evidence: { thc: "supported" },
+        },
+      ]),
+    });
+
+    expect(strainCalls).toEqual([]);
+    expect(lookups.map((lookup) => lookup.kind)).toEqual(["brand", "product"]);
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(packet.products?.[0]).toMatchObject({
+      potency: {
+        thc: { min: 28, max: 35, unit: "percent" },
+        cbd: { min: 0, max: 10, unit: "percent" },
+      },
+    });
+    expect(result.sources.map((source) => source.kind)).toEqual(["retailer", "product_reference"]);
+  });
+
+  it("warns when the strain provider throws and still finishes the Product Reference lookup", async () => {
+    const moonGlue: Product = {
+      id: "moon-glue",
+      name: "Moon Glue",
+      brand: "Northwind",
+      category: "flower",
+      size: { amount: 3.5, unit: "g" },
+      priceCents: 4000,
+      strainName: "GG4",
+    };
+    const { packet, result, lookups, strainCalls } = await ask({
+      products: [moonGlue],
+      messages: [user("Northwind Moon Glue 3.5 g")],
+      reply: "Northwind Moon Glue is $40 for 3.5 g.",
+      productReference: fixtureProductReference([
+        {
+          brand: "Northwind",
+          products: [
+            {
+              name: "Moon Glue",
+              url: "https://hibuddy.ca/product/moon-glue",
+              potency: { thc: { min: 25 }, cbd: { min: 1, max: 2 } },
+            },
+          ],
+        },
+      ]),
+      strainReference: fixtureStrainReference(
+        [
+          {
+            slug: "gg4",
+            name: "GG4",
+            url: "https://www.strainapi.com/gg4/",
+            thc: { min: 18 },
+            evidence: { thc: "supported" },
+          },
+        ],
+        { failSearch: true },
+      ),
+    });
+
+    expect(lookups.map((lookup) => lookup.kind)).toEqual(["brand", "product"]);
+    expect(strainCalls).toEqual([{ kind: "search", value: "GG4" }]);
+    expect(packet.warnings).toEqual([{ code: "strain_reference_unavailable" }]);
+    expect(packet).not.toHaveProperty("strainReference");
+    expect(packet.products).toEqual([
+      {
+        ...moonGlue,
+        potency: {
+          thc: { min: 25, unit: "percent" },
+          cbd: { min: 1, max: 2, unit: "percent" },
+        },
+      },
+    ]);
+    expect(result).toEqual({
+      reply: "Northwind Moon Glue is $40 for 3.5 g.",
+      clarifying: false,
+      sources: [
+        { kind: "retailer", productId: "moon-glue", productName: "Moon Glue" },
+        {
+          kind: "product_reference",
+          provider: "hibuddy",
+          brand: "Northwind",
+          productName: "Moon Glue",
+          url: "https://hibuddy.ca/product/moon-glue",
+          attribution: { text: "Data from hibuddy", url: "https://hibuddy.ca/" },
+        },
+      ],
+      warnings: [{ code: "strain_reference_unavailable" }],
+    });
+  });
+
+  it("still finishes the Strain Reference lookup when the Product Reference page load throws", async () => {
+    const moonGlue: Product = {
+      id: "moon-glue",
+      name: "Moon Glue",
+      brand: "Northwind",
+      category: "flower",
+      size: { amount: 3.5, unit: "g" },
+      priceCents: 4000,
+      strainName: "GG4",
+    };
+    const { packet, result, strainCalls } = await ask({
+      products: [moonGlue],
+      messages: [user("Northwind Moon Glue 3.5 g")],
+      productReference: fixtureProductReference([{ brand: "Northwind", fail: true }]),
+      strainReference: fixtureStrainReference([
+        {
+          slug: "gg4",
+          name: "GG4",
+          url: "https://www.strainapi.com/gg4/",
+          lineage: "Gorilla Glue #4 × Sour Dubb",
+          evidence: { lineage: "supported" },
+        },
+      ]),
+    });
+
+    expect(strainCalls.map((call) => call.kind)).toEqual(["search", "load"]);
+    expect(packet.warnings).toEqual([{ code: "product_reference_unavailable" }]);
+    expect(packet.products).toEqual([moonGlue]);
+    expect(packet.strainReference).toEqual({
+      match: "confirmed",
+      lineage: { text: "Gorilla Glue #4 × Sour Dubb", evidence: "supported" },
+    });
+    expect(result.sources.map((source) => source.kind)).toEqual(["retailer", "strain_reference"]);
+    expect(result.warnings).toEqual([{ code: "product_reference_unavailable" }]);
+  });
+
+  it("keeps the shop value and lets a Product Reference outrank a Strain Reference on THC and CBD", async () => {
+    const moonGlue: Product = {
+      id: "moon-glue",
+      name: "Moon Glue",
+      brand: "Northwind",
+      category: "flower",
+      size: { amount: 3.5, unit: "g" },
+      priceCents: 4000,
+      strainName: "GG4",
+      labelledType: "hybrid",
+      lineage: "Wedding Cake x Gelato #33",
+      potency: { thc: { min: 22, unit: "percent" } },
+      terpenes: [
+        { name: "Myrcene", percent: 1.2 },
+        { name: "Pinene" },
+      ],
+    };
+    const { packet, result } = await ask({
+      products: [moonGlue],
+      messages: [user("Northwind Moon Glue 3.5 g")],
+      productReference: fixtureProductReference([
+        {
+          brand: "Northwind",
+          products: [
+            {
+              name: "Moon Glue",
+              url: "https://hibuddy.ca/product/moon-glue",
+              potency: { thc: { min: 28, max: 35 }, cbd: { min: 0, max: 10 } },
+            },
+          ],
+        },
+      ]),
+      strainReference: fixtureStrainReference([
+        {
+          slug: "gg4",
+          name: "GG#4",
+          url: "https://www.strainapi.com/gg4/",
+          thc: { min: 18, max: 26 },
+          cbd: { min: 2 },
+          terpenes: ["Pinene", "Limonene", "Myrcene"],
+          type: "Sativa-dominant hybrid",
+          lineage: "Gorilla Glue #4 × Sour Dubb",
+          aroma: "   ",
+          flavour: "Gas",
+          effects: ["Hungry"],
+          evidence: {
+            thc: "supported",
+            cbd: "supported",
+            terpenes: "supported",
+            type: "supported",
+            lineage: "supported",
+            aroma: "supported",
+            flavour: "insufficient_data",
+            effects: "reported",
+          },
+        },
+      ]),
+    });
+
+    expect(packet.products).toEqual([
+      {
+        ...moonGlue,
+        potency: {
+          thc: { min: 22, unit: "percent" },
+          cbd: { min: 0, max: 10, unit: "percent" },
+        },
+      },
+    ]);
+    expect(packet.strainReference).toEqual({
+      match: "confirmed",
+      terpenes: { text: "Limonene", evidence: "supported" },
+    });
+    expect(JSON.stringify(packet)).not.toContain("Hungry");
+    expect(JSON.stringify(packet)).not.toContain("insufficient_data");
+    expect(JSON.stringify(packet)).not.toContain("Gorilla Glue");
+    expect(result.sources.map((source) => source.kind)).toEqual([
+      "retailer",
+      "product_reference",
+      "strain_reference",
+    ]);
+    expect(result.sources[2]).toEqual({
+      kind: "strain_reference",
+      provider: "strainapi",
+      slug: "gg4",
+      strainName: "GG#4",
+      url: "https://www.strainapi.com/gg4/",
+      match: "confirmed",
+      evidence: {
+        thc: "supported",
+        cbd: "supported",
+        terpenes: "supported",
+        type: "supported",
+        lineage: "supported",
+      },
+      attribution: { text: "Data provided by StrainAPI", url: "https://www.strainapi.com/" },
+    });
+  });
+
+  it("uses a Strain Reference for a missing terpene list and a type that does not contradict the jar", async () => {
+    const open: Product = {
+      id: "open-flower",
+      name: "Open Flower",
+      brand: "Harbour",
+      category: "flower",
+      size: { amount: 3.5, unit: "g" },
+      priceCents: 3000,
+      strainName: "Blue Dream",
+    };
+    const { packet } = await ask({
+      products: [open],
+      messages: [user("Harbour Open Flower 3.5 g")],
+      strainReference: fixtureStrainReference([
+        {
+          slug: "blue-dream",
+          name: "Blue Dream",
+          url: null,
+          thc: { min: 17, max: 24 },
+          terpenes: ["Myrcene", "Pinene"],
+          type: "Hybrid",
+          evidence: { thc: "supported", terpenes: "reported", type: "supported" },
+        },
+      ]),
+    });
+
+    expect(packet.products).toEqual([open]);
+    expect(packet.strainReference).toEqual({
+      match: "confirmed",
+      thc: { text: "17–24%", evidence: "supported" },
+      terpenes: { text: "Myrcene, Pinene", evidence: "reported" },
+      type: { text: "Hybrid", evidence: "supported" },
+    });
   });
 });
 
