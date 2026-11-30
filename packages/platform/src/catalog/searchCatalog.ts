@@ -20,10 +20,11 @@ export function searchCatalog(products: Product[], filters: CatalogFilters = {})
     return [];
   }
 
-  const sizePair =
-    filters.sizeAmount !== undefined || filters.sizeUnit !== undefined
-      ? filters.sizeAmount !== undefined && filters.sizeUnit !== undefined
-      : undefined;
+  const hasSizeAmount = filters.sizeAmount !== undefined;
+  const hasSizeUnit = filters.sizeUnit !== undefined;
+  if (hasSizeAmount !== hasSizeUnit) {
+    throw new Error("sizeAmount and sizeUnit are a pair");
+  }
 
   const query = filters.query?.trim().toLowerCase();
 
@@ -43,8 +44,11 @@ export function searchCatalog(products: Product[], filters: CatalogFilters = {})
     if (filters.labelledType !== undefined && product.labelledType !== filters.labelledType) return false;
     if (filters.minPriceCents !== undefined && product.priceCents < filters.minPriceCents) return false;
     if (filters.maxPriceCents !== undefined && product.priceCents > filters.maxPriceCents) return false;
-    if (sizePair === false) return false;
-    if (sizePair === true && (product.size.amount !== filters.sizeAmount || product.size.unit !== filters.sizeUnit)) {
+    if (
+      hasSizeAmount &&
+      hasSizeUnit &&
+      (product.size.amount !== filters.sizeAmount || product.size.unit !== filters.sizeUnit)
+    ) {
       return false;
     }
     return true;

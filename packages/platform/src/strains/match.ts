@@ -162,7 +162,7 @@ function slugPointers(message: string, records: StrainSearchHit[]): Pointer[] {
   const hyphenated = message.match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g) ?? [];
   for (const token of hyphenated) {
     const slug = bySlug.get(token.toLowerCase());
-    pointers.push(slug ? { hit: slug } : { miss: true });
+    if (slug) pointers.push({ hit: slug });
   }
   const bare = message.replace(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g, " ");
   for (const word of bare.match(/[A-Za-z0-9]+/g) ?? []) {
@@ -184,12 +184,18 @@ function wordOrdinals(message: string, records: StrainSearchHit[]): Pointer[] {
   return pointers;
 }
 
+const SIZE_UNIT = /^(g|grams?|ml|millilitres?|each)$/i;
+
 function numberOrdinals(message: string, records: StrainSearchHit[]): Pointer[] {
   const pointers: Pointer[] = [];
   const pattern = /(?:^|[^A-Za-z0-9#.])(\d+)(?![A-Za-z0-9.])/g;
   for (const match of message.matchAll(pattern)) {
     const token = match[1];
     if (!/^[1-9]\d*$/.test(token)) continue;
+    const start = (match.index ?? 0) + match[0].length - token.length;
+    const unit = message.slice(start + token.length).match(/^\s*([A-Za-z]+)/);
+    if (unit && SIZE_UNIT.test(unit[1])) continue;
+    if (/[A-Za-z]\s*$/.test(message.slice(0, start))) continue;
     const index = Number(token);
     if (index <= records.length) pointers.push({ hit: records[index - 1].slug });
     else pointers.push({ miss: true });
