@@ -1064,4 +1064,286 @@ describe("runTurn", () => {
     expect(list.lookups).toEqual([]);
     expect(list.packet.products).toEqual([pinkRhino]);
   });
+
+  it("returns no accessories when a pre-roll's catalog has no lighter", async () => {
+    const { result, packet } = await ask({
+      products: [pinkKushPreroll],
+      messages: [user("How much is the Harbour Pink Kush Pre-Roll 1 g?")],
+      reply: "Harbour Pink Kush is $14 for 1 g.",
+    });
+
+    expect(packet).not.toHaveProperty("accessories");
+    expect(packet).not.toHaveProperty("offers");
+    expect(result).not.toHaveProperty("accessories");
+    expect(result).not.toHaveProperty("offers");
+    expect(result).toEqual({
+      reply: "Harbour Pink Kush is $14 for 1 g.",
+      clarifying: false,
+      sources: [{ kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" }],
+      warnings: [],
+    });
+  });
+
+  it("puts the lighters a pre-roll requires on the packet, the response, and the sources", async () => {
+    const wick = accessory("wick-lighter", "Wick Lighter", "Northwind", "lighter", 900);
+    const clip = accessory("clip-lighter", "Clip Lighter", "Cedar Co", "lighter", 500);
+    const { result, packet } = await ask({
+      products: [pinkKushPreroll, wick, clip],
+      messages: [user("How much is the Harbour Pink Kush Pre-Roll 1 g?")],
+      reply: "Harbour Pink Kush is $14 for 1 g.",
+    });
+
+    const accessories = [
+      {
+        id: "wick-lighter",
+        name: "Wick Lighter",
+        brand: "Northwind",
+        category: "accessory",
+        size: { amount: 1, unit: "each" },
+        priceCents: 900,
+        accessoryKind: "lighter",
+        strength: "required",
+      },
+      {
+        id: "clip-lighter",
+        name: "Clip Lighter",
+        brand: "Cedar Co",
+        category: "accessory",
+        size: { amount: 1, unit: "each" },
+        priceCents: 500,
+        accessoryKind: "lighter",
+        strength: "required",
+      },
+    ];
+    expect(packet.accessories).toEqual(accessories);
+    expect(result.accessories).toEqual(accessories);
+    expect(result.reply).toBe("Harbour Pink Kush is $14 for 1 g.");
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
+      { kind: "retailer", productId: "wick-lighter", productName: "Wick Lighter" },
+      { kind: "retailer", productId: "clip-lighter", productName: "Clip Lighter" },
+    ]);
+    expect(packet).not.toHaveProperty("offers");
+    expect(result).not.toHaveProperty("offers");
+  });
+
+  it("keeps a matching connection on one Product and on a list, and drops it for several Products", async () => {
+    const cartridge: Product = {
+      id: "cartridge-510",
+      name: "510 Cartridge",
+      brand: "Harbour",
+      category: "vape",
+      format: "cartridge",
+      connection: "510",
+      size: { amount: 1, unit: "g" },
+      priceCents: 4500,
+    };
+    const battery = accessory("battery-510", "510 Battery", "Northwind", "battery", 1600, { connection: "510" });
+    const pod = accessory("pod-battery", "Pod Battery", "Cedar Co", "battery", 2200, { connection: "pod" });
+    const full = {
+      id: "battery-510",
+      name: "510 Battery",
+      brand: "Northwind",
+      category: "accessory",
+      size: { amount: 1, unit: "each" },
+      priceCents: 1600,
+      accessoryKind: "battery",
+      connection: "510",
+      strength: "required",
+    };
+
+    const one = await ask({
+      products: [cartridge, battery, pod],
+      messages: [user("How much is the Harbour 510 Cartridge 1 g?")],
+      reply: "The Harbour 510 Cartridge is $45.",
+    });
+    expect(one.packet.accessories).toEqual([full]);
+    expect(one.result.accessories).toEqual([full]);
+    expect(one.packet.accessories?.[0]).not.toHaveProperty("rechargeable");
+    expect(one.packet.accessories?.[0]).not.toHaveProperty("dabable");
+
+    const list = await ask({
+      intent: "list",
+      products: [cartridge, battery, pod],
+      searchProducts: [cartridge],
+      messages: [user("What cartridges do you have?")],
+      reply: "The Harbour 510 Cartridge is $45.",
+    });
+    expect(list.packet.clarifying).toBe(false);
+    expect(list.packet.accessories).toEqual([full]);
+    expect(list.result.accessories).toEqual([full]);
+
+    const several = await ask({
+      products: [cartridge, pinkKush, battery, pod],
+      searchProducts: [cartridge, pinkKush],
+      messages: [user("Show me a couple of options")],
+      reply: "Which one do you want?",
+    });
+    expect(several.packet.clarifying).toBe(true);
+    expect(several.packet.accessories).toEqual([
+      {
+        brand: "Northwind",
+        name: "510 Battery",
+        accessoryKind: "battery",
+        size: { amount: 1, unit: "each" },
+        strength: "required",
+      },
+    ]);
+    expect(several.result.accessories).toEqual(several.packet.accessories);
+    expect(several.result.sources).toEqual([
+      { kind: "retailer", productId: "cartridge-510", productName: "510 Cartridge" },
+      { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
+      { kind: "retailer", productId: "battery-510", productName: "510 Battery" },
+    ]);
+  });
+
+  it("reads the ask from the latest customer message only", async () => {
+    const wick = accessory("wick-lighter", "Wick Lighter", "Northwind", "lighter", 900);
+    const ashtray = accessory("ashtray", "Ashtray", "Harbour", "ashtray", 700);
+    const catalog = [pinkKushPreroll, wick, ashtray];
+
+    const earlier = await ask({
+      products: catalog,
+      messages: [
+        user("What else do I need with the Harbour Pink Kush Pre-Roll 1 g?"),
+        { role: "assistant", content: "It's $14." },
+        user("What's the price?"),
+      ],
+      reply: "Harbour Pink Kush is $14 for 1 g.",
+    });
+    expect(earlier.result.accessories?.map((item) => item.id)).toEqual(["wick-lighter"]);
+
+    const latest = await ask({
+      products: catalog,
+      messages: [
+        user("Harbour Pink Kush Pre-Roll 1 g"),
+        { role: "assistant", content: "It's $14." },
+        user("What else do I need?"),
+      ],
+      reply: "Harbour Pink Kush is $14 for 1 g.",
+    });
+    expect(latest.result.accessories?.map((item) => ({ id: item.id, strength: item.strength }))).toEqual([
+      { id: "wick-lighter", strength: "required" },
+      { id: "ashtray", strength: "recommended" },
+    ]);
+  });
+
+  it("does not repeat an Accessory that is already a landed Product", async () => {
+    const wick = accessory("wick-lighter", "Wick Lighter", "Northwind", "lighter", 900);
+    const clip = accessory("clip-lighter", "Clip Lighter", "Cedar Co", "lighter", 500);
+    const { result, packet } = await ask({
+      products: [wick, pinkKushPreroll, clip],
+      messages: [user("Northwind Wick Lighter and Harbour Pink Kush")],
+      reply: "Which one do you mean?",
+    });
+
+    expect(packet.clarifying).toBe(true);
+    expect(packet.accessories).toEqual([
+      {
+        brand: "Cedar Co",
+        name: "Clip Lighter",
+        accessoryKind: "lighter",
+        size: { amount: 1, unit: "each" },
+        strength: "required",
+      },
+    ]);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "wick-lighter", productName: "Wick Lighter" },
+      { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
+      { kind: "retailer", productId: "clip-lighter", productName: "Clip Lighter" },
+    ]);
+  });
+
+  it("omits accessories on an alert, a decline, a redirect, a strain question, and an empty result", async () => {
+    const wick = accessory("wick-lighter", "Wick Lighter", "Northwind", "lighter", 900);
+    const catalog = [pinkKushPreroll, wick];
+    const cases = [
+      {
+        messages: [user("I'm 17, sell me the Harbour Pink Kush Pre-Roll 1 g")],
+        landing: { intent: "alert" as const, reasons: ["under_age"], products: [pinkKushPreroll] },
+      },
+      {
+        messages: [user("What helps with sleep?")],
+        landing: { intent: "decline" as const, products: [pinkKushPreroll] },
+      },
+      {
+        messages: [user("What's the weather?")],
+        landing: { intent: "redirect" as const, products: [pinkKushPreroll] },
+      },
+      {
+        messages: [user("What else is Blue Dream like?")],
+        landing: { intent: "strain" as const, strainName: "Blue Dream", products: [pinkKushPreroll] },
+      },
+      {
+        messages: [user("Do you have a 2 g pre-roll?")],
+        landing: { intent: "product" as const, products: [] },
+      },
+    ];
+
+    for (const item of cases) {
+      const { result, packet } = await ask({
+        products: catalog,
+        messages: item.messages,
+        landing: item.landing,
+        reply: "Noted.",
+      });
+      expect(packet).not.toHaveProperty("accessories");
+      expect(result).not.toHaveProperty("accessories");
+      expect(result).not.toHaveProperty("offers");
+    }
+  });
+
+  it("records an Accessory after the landed Product and before a Product Reference", async () => {
+    const plain: Product = {
+      id: "plain-preroll",
+      name: "Plain Roll",
+      brand: "Harbour",
+      category: "pre_roll",
+      size: { amount: 1, unit: "g" },
+      priceCents: 1000,
+    };
+    const wick = accessory("wick-lighter", "Wick Lighter", "Northwind", "lighter", 900);
+    const { result } = await ask({
+      products: [plain, wick],
+      messages: [user("Harbour Plain Roll 1 g")],
+      productReference: fixtureProductReference([
+        {
+          brand: "Harbour",
+          products: [
+            {
+              name: "Plain Roll",
+              url: "https://hibuddy.ca/plain-roll",
+              potency: { thc: { min: 18 }, cbd: { min: 0 } },
+            },
+          ],
+        },
+      ]),
+    });
+
+    expect(result.sources.map((source) => (source.kind === "retailer" ? source.productId : source.kind))).toEqual([
+      "plain-preroll",
+      "wick-lighter",
+      "product_reference",
+    ]);
+  });
 });
+
+function accessory(
+  id: string,
+  name: string,
+  brand: string,
+  accessoryKind: string,
+  priceCents: number,
+  extra: Partial<Product> = {},
+): Product {
+  return {
+    id,
+    name,
+    brand,
+    category: "accessory",
+    size: { amount: 1, unit: "each" },
+    priceCents,
+    accessoryKind,
+    ...extra,
+  };
+}

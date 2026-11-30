@@ -106,6 +106,150 @@
           "category": "flower",
           "size": { "amount": 3.5, "unit": "g" },
           "priceCents": 3800
+        },
+        {
+          "id": "kiln-hash",
+          "name": "Kiln Hash",
+          "brand": "Harbour",
+          "category": "concentrate",
+          "format": "hash",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 2400
+        },
+        {
+          "id": "melt-ice-hash",
+          "name": "Melt Ice Hash",
+          "brand": "Northwind",
+          "category": "concentrate",
+          "format": "ice_hash",
+          "dabable": true,
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 5200
+        },
+        {
+          "id": "slab-shatter",
+          "name": "Slab Shatter",
+          "brand": "Cedar Co",
+          "category": "concentrate",
+          "format": "shatter",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 3000
+        },
+        {
+          "id": "cartridge-510",
+          "name": "510 Cartridge",
+          "brand": "Harbour",
+          "category": "vape",
+          "format": "cartridge",
+          "connection": "510",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 4500
+        },
+        {
+          "id": "usb-c-disposable",
+          "name": "USB-C Disposable",
+          "brand": "Cedar Co",
+          "category": "vape",
+          "format": "disposable",
+          "rechargeable": true,
+          "connection": "usb_c",
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 3700
+        },
+        {
+          "id": "solo-disposable",
+          "name": "Solo Disposable",
+          "brand": "Northwind",
+          "category": "vape",
+          "format": "disposable",
+          "rechargeable": false,
+          "size": { "amount": 1, "unit": "g" },
+          "priceCents": 3300
+        },
+        {
+          "id": "cask-oil",
+          "name": "Cask Oil",
+          "brand": "Harbour",
+          "category": "oil",
+          "includesDosingDevice": true,
+          "size": { "amount": 30, "unit": "ml" },
+          "priceCents": 4600
+        },
+        {
+          "id": "wick-lighter",
+          "name": "Wick Lighter",
+          "brand": "Northwind",
+          "category": "accessory",
+          "accessoryKind": "lighter",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 900
+        },
+        {
+          "id": "beaker-bong",
+          "name": "Beaker Bong",
+          "brand": "Cedar Co",
+          "category": "accessory",
+          "accessoryKind": "bong",
+          "concentrateCompatible": true,
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 8900
+        },
+        {
+          "id": "clip-lighter",
+          "name": "Clip Lighter",
+          "brand": "Cedar Co",
+          "category": "accessory",
+          "accessoryKind": "lighter",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 500
+        },
+        {
+          "id": "straight-bong",
+          "name": "Straight Bong",
+          "brand": "Harbour",
+          "category": "accessory",
+          "accessoryKind": "bong",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 7200
+        },
+        {
+          "id": "battery-510",
+          "name": "510 Battery",
+          "brand": "Northwind",
+          "category": "accessory",
+          "accessoryKind": "battery",
+          "connection": "510",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 1600
+        },
+        {
+          "id": "pod-battery",
+          "name": "Pod Battery",
+          "brand": "Cedar Co",
+          "category": "accessory",
+          "accessoryKind": "battery",
+          "connection": "pod",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 2200
+        },
+        {
+          "id": "usb-c-cable",
+          "name": "USB-C Cable",
+          "brand": "Harbour",
+          "category": "accessory",
+          "accessoryKind": "charging_cable",
+          "connection": "usb_c",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 1100
+        },
+        {
+          "id": "oral-syringe",
+          "name": "Oral Syringe",
+          "brand": "Cedar Co",
+          "category": "accessory",
+          "accessoryKind": "oral_syringe",
+          "size": { "amount": 1, "unit": "each" },
+          "priceCents": 300
         }
       ]
     }
