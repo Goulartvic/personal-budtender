@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AgentUnavailableError } from "./errors.js";
 import { runTurn, type SearchIntent, type SearchResult, type SpeakPacket } from "./runTurn.js";
+import { loadFixture } from "../catalog/loadFixture.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
 
 const blueDream: Product = {
@@ -139,9 +140,110 @@ describe("runTurn", () => {
       clarifying: false,
       sources: [{ kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" }],
       warnings: [],
+      offers: {
+        alsoLike: [
+          {
+            id: "pink-kush-35",
+            name: "Pink Kush",
+            brand: "Northwind",
+            category: "flower",
+            size: { amount: 3.5, unit: "g" },
+            priceCents: 3600,
+            strainName: "Pink Kush",
+          },
+        ],
+      },
     });
-    expect(result).not.toHaveProperty("offers");
     expect(result).not.toHaveProperty("accessories");
+  });
+
+  it("adds offers for one Product when the reply is not a question and another Product qualifies", async () => {
+    const { result, packet } = await ask({
+      products: loadFixture().retailers[0].products,
+      messages: [user("What's the price of the Cedar Co Blue Dream 3.5 g?")],
+      reply: "Cedar Co Blue Dream is $32 for 3.5 g.",
+    });
+
+    expect(packet).not.toHaveProperty("offers");
+    expect(packet.products).toEqual([blueDream]);
+    expect(result.clarifying).toBe(false);
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+    ]);
+    expect(result.offers).toEqual({
+      sameStrain: [
+        {
+          id: "blue-dream-5pack",
+          name: "Blue Dream",
+          brand: "Cedar Co",
+          category: "pre_roll",
+          size: { amount: 0.5, unit: "g", count: 5 },
+          priceCents: 2800,
+          strainName: "Blue Dream",
+        },
+      ],
+      alsoLike: [
+        {
+          id: "pink-kush-35",
+          name: "Pink Kush",
+          brand: "Northwind",
+          category: "flower",
+          size: { amount: 3.5, unit: "g" },
+          priceCents: 3600,
+          strainName: "Pink Kush",
+        },
+        {
+          id: "moon-glue",
+          name: "Moon Glue",
+          brand: "Northwind",
+          category: "flower",
+          size: { amount: 3.5, unit: "g" },
+          priceCents: 4000,
+          strainName: "GG4",
+        },
+        {
+          id: "pink-rhino-35",
+          name: "Pink Rhino",
+          brand: "Pure Sunfarms",
+          category: "flower",
+          size: { amount: 3.5, unit: "g" },
+          priceCents: 3800,
+        },
+      ],
+    });
+  });
+
+  it("omits offers when the one Product shares neither a strain nor a category", async () => {
+    const { result, packet } = await ask({
+      messages: [user("Cedar Co Sparkling Berry 355 ml")],
+      reply: "Sparkling Berry is $6.",
+    });
+
+    expect(packet.clarifying).toBe(false);
+    expect(packet.products).toEqual([sparklingBerry]);
+    expect(packet).not.toHaveProperty("offers");
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "sparkling-berry", productName: "Sparkling Berry" },
+    ]);
+    expect(result).not.toHaveProperty("offers");
+  });
+
+  it("omits offers for a list, including a list of one Product", async () => {
+    const { result, packet } = await ask({
+      intent: "list",
+      products: loadFixture().retailers[0].products,
+      searchProducts: [blueDream],
+      messages: [user("What flower do you have?")],
+      reply: "Cedar Co Blue Dream is 3.5 g.",
+    });
+
+    expect(packet.intent).toBe("list");
+    expect(packet.clarifying).toBe(false);
+    expect(packet).not.toHaveProperty("offers");
+    expect(result.sources).toEqual([
+      { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+    ]);
+    expect(result).not.toHaveProperty("offers");
   });
 
   it("still replies when the catalog has no Product", async () => {
@@ -749,6 +851,38 @@ describe("runTurn", () => {
       clarifying: false,
       sources: [{ kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" }],
       warnings: [],
+      offers: {
+        sameStrain: [
+          {
+            id: "pink-kush-preroll",
+            name: "Pink Kush",
+            brand: "Harbour",
+            category: "pre_roll",
+            size: { amount: 1, unit: "g" },
+            priceCents: 1400,
+            strainName: "Pink Kush",
+          },
+        ],
+        alsoLike: [
+          {
+            id: "blue-dream-35",
+            name: "Blue Dream",
+            brand: "Cedar Co",
+            category: "flower",
+            size: { amount: 3.5, unit: "g" },
+            priceCents: 3200,
+            strainName: "Blue Dream",
+          },
+          {
+            id: "pink-rhino-35",
+            name: "Pink Rhino",
+            brand: "Pure Sunfarms",
+            category: "flower",
+            size: { amount: 3.5, unit: "g" },
+            priceCents: 3800,
+          },
+        ],
+      },
     });
   });
 });

@@ -1,4 +1,5 @@
 import type { ChatMessage, Product } from "../catalog/product.js";
+import { selectOffers } from "../catalog/selectOffers.js";
 import { AgentUnavailableError } from "./errors.js";
 import { productsInView } from "./nameProducts.js";
 
@@ -8,11 +9,27 @@ export type RetailerSource = {
   productName: string;
 };
 
+export type OfferEntry = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  size: Product["size"];
+  priceCents: number;
+  strainName?: string;
+};
+
+export type Offers = {
+  sameStrain?: OfferEntry[];
+  alsoLike?: OfferEntry[];
+};
+
 export type TurnResult = {
   reply: string;
   clarifying: boolean;
   sources: RetailerSource[];
   warnings: { code: string }[];
+  offers?: Offers;
 };
 
 export type SearchIntent = "alert" | "decline" | "redirect" | "product" | "list" | "strain";
@@ -61,6 +78,27 @@ function firstSeen(products: Product[]): Product[] {
     landed.push(product);
   }
   return landed;
+}
+
+function offerEntry(product: Product): OfferEntry {
+  return {
+    id: product.id,
+    name: product.name,
+    brand: product.brand,
+    category: product.category,
+    size: structuredClone(product.size),
+    priceCents: product.priceCents,
+    ...(product.strainName !== undefined ? { strainName: product.strainName } : {}),
+  };
+}
+
+function offersFor(product: Product, catalog: Product[]): Offers | undefined {
+  const selected = selectOffers(product, catalog);
+  const offers: Offers = {};
+  if (selected.sameStrain.length > 0) offers.sameStrain = selected.sameStrain.map(offerEntry);
+  if (selected.alsoLike.length > 0) offers.alsoLike = selected.alsoLike.map(offerEntry);
+  if (!offers.sameStrain && !offers.alsoLike) return undefined;
+  return offers;
 }
 
 function identityOf(product: Product): ProductIdentity {
@@ -126,6 +164,11 @@ export async function runTurn(
     return text;
   });
 
+  const offers =
+    intent === "product" && products.length === 1 && !clarifying
+      ? offersFor(products[0], input.products)
+      : undefined;
+
   return {
     reply,
     clarifying,
@@ -135,5 +178,6 @@ export async function runTurn(
       productName: product.name,
     })),
     warnings: [],
+    ...(offers ? { offers } : {}),
   };
 }
