@@ -22,7 +22,6 @@ export type StrainDetail = {
   flavour?: string;
   type?: string;
   lineage?: string;
-  effects?: string[];
   description?: string;
   evidence: Partial<Record<string, EvidenceState>>;
 };

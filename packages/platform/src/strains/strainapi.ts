@@ -2,7 +2,6 @@ import type { EvidenceState, StrainDetail, StrainPotency, StrainReferenceProvide
 
 const BASE = "https://www.strainapi.com/wp-json/strainapi/v1";
 const USER_AGENT = "Budtender/1 (Milestone 1 strain-reference lookup)";
-const PAGE_CAP = 20;
 
 const EVIDENCE_FIELDS: Record<string, string> = {
   thc: "thc",
@@ -77,13 +76,6 @@ function evidenceOf(value: unknown): StrainDetail["evidence"] {
   return evidence;
 }
 
-function effectsOf(value: unknown): string[] | undefined {
-  const record = asRecord(value);
-  if (!record) return undefined;
-  const names = [...textList(record.mental), ...textList(record.body)].map((item) => item.trim()).filter((item) => item);
-  return names.length > 0 ? names : undefined;
-}
-
 function compactHit(value: unknown): StrainSearchHit | undefined {
   const record = asRecord(value);
   if (!record || typeof record.slug !== "string" || typeof record.name !== "string") return undefined;
@@ -105,11 +97,14 @@ function hitsFrom(body: unknown): StrainSearchHit[] {
   return hits;
 }
 
-function pageCount(body: unknown): number {
+function paginationOf(body: unknown): { page?: number; totalPages?: number } {
   const pagination = asRecord(asRecord(body)?.pagination);
+  const page = pagination?.page;
   const total = pagination?.total_pages;
-  if (typeof total !== "number" || !Number.isFinite(total) || total < 1) return 1;
-  return Math.min(Math.floor(total), PAGE_CAP);
+  return {
+    ...(typeof page === "number" && Number.isFinite(page) ? { page: Math.floor(page) } : {}),
+    ...(typeof total === "number" && Number.isFinite(total) ? { totalPages: Math.floor(total) } : {}),
+  };
 }
 
 function detailFrom(body: unknown, requestedSlug: string): StrainDetail {
@@ -129,7 +124,6 @@ function detailFrom(body: unknown, requestedSlug: string): StrainDetail {
   const flavour = prose(data.flavor);
   const type = typeof data.type === "string" ? data.type : undefined;
   const lineage = typeof data.genetics === "string" ? data.genetics : undefined;
-  const effects = effectsOf(data.effects);
   if (thc) detail.thc = thc;
   if (cbd) detail.cbd = cbd;
   if (terpenes.length > 0) detail.terpenes = terpenes;
@@ -137,7 +131,6 @@ function detailFrom(body: unknown, requestedSlug: string): StrainDetail {
   if (flavour) detail.flavour = flavour;
   if (type) detail.type = type;
   if (lineage) detail.lineage = lineage;
-  if (effects) detail.effects = effects;
   return detail;
 }
 
@@ -170,20 +163,33 @@ export function strainApiReference(fetchImpl: typeof fetch = fetch): StrainRefer
       if (trimmed.length < 2) return { status: "bad_input" };
       const hits: StrainSearchHit[] = [];
       const seen = new Set<string>();
-      let pages = 1;
-      for (let page = 1; page <= pages; page += 1) {
+      let requested = 1;
+      let lastReported = 0;
+      while (requested > lastReported) {
         const response = await getJson(
-          `${BASE}/search?q=${encodeURIComponent(trimmed)}&per_page=100&page=${page}`,
+          `${BASE}/search?q=${encodeURIComponent(trimmed)}&per_page=100&page=${requested}`,
           fetchImpl,
         );
         if (response.status === "bad_input") return response;
         if (response.status === "miss") break;
-        if (page === 1) pages = pageCount(response.body);
+        const pagination = paginationOf(response.body);
+        const reported = pagination.page;
+        if (requested > 1 && (reported === undefined || reported <= lastReported)) break;
         for (const hit of hitsFrom(response.body)) {
           if (seen.has(hit.slug)) continue;
           seen.add(hit.slug);
           hits.push(hit);
         }
+        if (
+          reported === undefined ||
+          reported <= lastReported ||
+          pagination.totalPages === undefined ||
+          reported >= pagination.totalPages
+        ) {
+          break;
+        }
+        lastReported = reported;
+        requested = reported + 1;
       }
       if (hits.length === 0) return { status: "miss" };
       return { status: "hit", value: hits };

@@ -423,8 +423,8 @@ describe("runTurn", () => {
     expect(named.packet.products?.[0]).not.toHaveProperty("strainName");
   });
 
-  it("treats 3.5g and 3.5 grams as the 3.5 g flower", async () => {
-    for (const content of ["Cedar Co Blue Dream 3.5g", "Cedar Co Blue Dream 3.5 grams"]) {
+  it("treats 3.5g, 3.5 gram, and 3.5 grams as the 3.5 g flower", async () => {
+    for (const content of ["Cedar Co Blue Dream 3.5g", "Cedar Co Blue Dream 3.5 gram", "Cedar Co Blue Dream 3.5 grams"]) {
       const { result } = await ask({ messages: [user(content)] });
       expect(result.sources).toEqual([
         { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
@@ -432,11 +432,23 @@ describe("runTurn", () => {
     }
   });
 
-  it("treats millilitre as ml", async () => {
-    const { result } = await ask({ messages: [user("Cedar Co Sparkling Berry 355 millilitre")] });
-    expect(result.sources).toEqual([
-      { kind: "retailer", productId: "sparkling-berry", productName: "Sparkling Berry" },
-    ]);
+  it("treats ml and millilitre as the same size", async () => {
+    for (const content of ["Cedar Co Sparkling Berry 355 ml", "Cedar Co Sparkling Berry 355 millilitre"]) {
+      const { result } = await ask({ messages: [user(content)] });
+      expect(result.sources).toEqual([
+        { kind: "retailer", productId: "sparkling-berry", productName: "Sparkling Berry" },
+      ]);
+    }
+  });
+
+  it("does not treat milliliter as ml", async () => {
+    for (const content of ["Cedar Co Blue Dream 3.5 milliliter", "Cedar Co Blue Dream 3.5 milliliters"]) {
+      const { result } = await ask({ messages: [user(content)] });
+      expect(result.sources).toEqual([
+        { kind: "retailer", productId: "blue-dream-35", productName: "Blue Dream" },
+        { kind: "retailer", productId: "blue-dream-5pack", productName: "Blue Dream" },
+      ]);
+    }
   });
 
   it("treats a count of 5 as the pre-roll", async () => {
@@ -1367,7 +1379,6 @@ describe("runTurn", () => {
         flavour: "Ripe blueberry",
         type: "Sativa-dominant hybrid",
         lineage: "Blueberry × Haze",
-        effects: ["Cerebral euphoria"],
         description: "Blue Dream is a celebrated cultivar with 30% THC hidden in prose.",
         evidence: {
           thc: "supported",
@@ -1377,7 +1388,6 @@ describe("runTurn", () => {
           flavour: "disputed",
           type: "insufficient_data",
           lineage: "supported",
-          effects: "reported",
           description: "supported",
         },
       },
@@ -2349,7 +2359,6 @@ describe("runTurn", () => {
           lineage: "Gorilla Glue #4 × Sour Dubb",
           aroma: "   ",
           flavour: "Gas",
-          effects: ["Hungry"],
           evidence: {
             thc: "supported",
             cbd: "supported",
@@ -2358,7 +2367,6 @@ describe("runTurn", () => {
             lineage: "supported",
             aroma: "supported",
             flavour: "insufficient_data",
-            effects: "reported",
           },
         },
       ]),

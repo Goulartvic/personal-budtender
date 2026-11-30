@@ -74,7 +74,7 @@ export async function liveSearch(input: {
     tools: {
       searchCatalog: tool({
         description:
-          "Search this retailer's catalog. Every filter is optional and the filters combine by AND. count is ignored. A missing field on a product is skipped.",
+          "Search this retailer's catalog. Every filter is optional and the filters combine by AND. sizeAmount and sizeUnit are a pair. count is ignored. A missing field on a product is skipped.",
         inputSchema: catalogFilters,
         execute: async (filters) => {
           const found = searchCatalog(input.products, filters);

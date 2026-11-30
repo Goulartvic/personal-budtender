@@ -11,7 +11,6 @@ export type FixtureStrain = {
   flavour?: string;
   type?: string;
   lineage?: string;
-  effects?: string[];
   description?: string;
   evidence?: Partial<Record<string, EvidenceState>>;
 };
@@ -28,7 +27,6 @@ function detailOf(record: FixtureStrain): StrainDetail {
     ...(record.flavour !== undefined ? { flavour: record.flavour } : {}),
     ...(record.type !== undefined ? { type: record.type } : {}),
     ...(record.lineage !== undefined ? { lineage: record.lineage } : {}),
-    ...(record.effects ? { effects: record.effects } : {}),
     ...(record.description !== undefined ? { description: record.description } : {}),
     evidence: record.evidence ?? {},
   };

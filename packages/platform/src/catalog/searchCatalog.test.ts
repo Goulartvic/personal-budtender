@@ -232,7 +232,12 @@ describe("searchCatalog", () => {
       "moon-glue",
       "pink-rhino-35",
     ]);
-    expect(searchCatalog(products, { sizeAmount: 3.5 })).toEqual([]);
+    expect(() => searchCatalog(products, { sizeAmount: 3.5 })).toThrow(
+      /sizeAmount and sizeUnit are a pair/,
+    );
+    expect(() => searchCatalog(products, { sizeUnit: "ml" })).toThrow(
+      /sizeAmount and sizeUnit are a pair/,
+    );
     expect(ids(searchCatalog(products, { count: 99 }))).toEqual(ids(products));
   });
 });

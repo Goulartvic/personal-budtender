@@ -274,6 +274,73 @@ describe("matchStrain", () => {
     });
   });
 
+  it("keeps a confirmed record when the next message is an ordinary hyphen, a size, or a loose number", async () => {
+    const tied = fixtureStrainReference([
+      {
+        slug: "blue-dream",
+        name: "Blue Dream",
+        url: BLUE_DREAM_URL,
+        aroma: "Sweet blueberry",
+        evidence: { aroma: "reported" },
+      },
+      {
+        slug: "blue-dream-2",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-2",
+        terpenes: ["Ocimene"],
+        evidence: { terpenes: "supported" },
+      },
+      {
+        slug: "blue-dream-buds",
+        name: "Blue Dream",
+        url: "https://www.strainapi.com/blue-dream-buds/",
+      },
+    ]);
+
+    for (const later of [
+      "And the terpenes?",
+      "the pre-roll",
+      "5-pack",
+      "USB-C",
+      "1 g",
+      "THC 20",
+      "3.5",
+      "first",
+      "1st",
+      "#1",
+      "blue-dream-nope",
+      "not-blue-dream",
+    ]) {
+      const kept = await matchStrain("Blue Dream", tied, ["the second one", later]);
+      expect(kept, later).toMatchObject({ status: "confirmed", record: { slug: "blue-dream-2" } });
+    }
+
+    for (const text of ["3.5", "first", "1st", "#1", "1 g", "THC 20"]) {
+      expect(await matchStrain("Blue Dream", tied, [text]), text).toMatchObject({ status: "possible" });
+    }
+
+    expect(await matchStrain("Blue Dream", tied, ["2"])).toMatchObject({
+      status: "confirmed",
+      record: { slug: "blue-dream-2" },
+    });
+    expect(await matchStrain("Blue Dream", tied, ["BLUE-DREAM"])).toMatchObject({
+      status: "confirmed",
+      record: { slug: "blue-dream" },
+    });
+    expect(await matchStrain("Blue Dream", tied, ["Blue-Dream-2"])).toMatchObject({
+      status: "confirmed",
+      record: { slug: "blue-dream-2" },
+    });
+    expect(await matchStrain("Blue Dream", tied, ["https://www.strainapi.com/blue-dream-2/"])).toMatchObject({
+      status: "confirmed",
+      record: { slug: "blue-dream-2" },
+    });
+    expect(await matchStrain("Blue Dream", tied, ["the second one", "9"])).toMatchObject({ status: "possible" });
+    expect(await matchStrain("Blue Dream", tied, ["the second one", "the ninth one"])).toMatchObject({
+      status: "possible",
+    });
+  });
+
   it("returns unavailable and does not confirm when the provider throws", async () => {
     const searchFails = fixtureStrainReference(named, { failSearch: true });
     const detailFails = fixtureStrainReference(named, { failDetail: true });

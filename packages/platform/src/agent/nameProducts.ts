@@ -7,8 +7,6 @@ const UNIT_WORDS: Record<string, SizeUnit> = {
   ml: "ml",
   millilitre: "ml",
   millilitres: "ml",
-  milliliter: "ml",
-  milliliters: "ml",
   each: "each",
 };
 
@@ -32,7 +30,7 @@ function tokensOf(text: string): string[] {
   const spaced = text
     .toLowerCase()
     .replace(/×/g, " x ")
-    .replace(/(\d+(?:\.\d+)?)(g|grams?|ml|millilitres?|milliliters?|each)\b/g, "$1 $2");
+    .replace(/(\d+(?:\.\d+)?)(g|grams?|ml|millilitres?|each)\b/g, "$1 $2");
   return spaced.split(/[^a-z0-9.]+/).filter((token) => token.length > 0);
 }
 
@@ -54,7 +52,7 @@ function hasPhrase(tokens: string[], phrase: string): boolean {
 
 function statedSizes(text: string): StatedSize[] {
   const sizes: StatedSize[] = [];
-  const pattern = /(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|milliliters?|each)\b/gi;
+  const pattern = /(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|each)\b/gi;
   for (const match of text.matchAll(pattern)) {
     const unit = UNIT_WORDS[match[2].toLowerCase()];
     if (!unit) continue;
@@ -94,7 +92,7 @@ function statedTypes(text: string): string[] {
   return LABELLED_TYPES.filter((type) => new RegExp(`\\b${type}\\b`).test(hay));
 }
 
-function sideAgrees(stored: string | undefined, stated: string[]): boolean {
+function agreesWhenBothState(stored: string | undefined, stated: string[]): boolean {
   if (stated.length === 0 || stored === undefined) return true;
   return stated.every((value) => value === stored);
 }
@@ -118,8 +116,8 @@ export function nameProducts(message: string, products: Product[]): Product[] {
     if (!hasPhrase(tokens, product.brand)) return false;
     if (!hasPhrase(tokens, product.name)) return false;
     if (!sizeAgrees(product, sizes, counts)) return false;
-    if (!sideAgrees(product.category, categories)) return false;
-    if (!sideAgrees(product.labelledType, types)) return false;
+    if (!agreesWhenBothState(product.category, categories)) return false;
+    if (!agreesWhenBothState(product.labelledType, types)) return false;
     return true;
   });
 }
