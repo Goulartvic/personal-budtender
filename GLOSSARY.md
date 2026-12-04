@@ -59,7 +59,7 @@ _Avoid_: Lookup result, hit
 ### Agent
 
 **Budtender Agent**:
-The AI assistant that answers customer questions about **Products** and **Strains**, using only what the **Retailer**'s catalog, **Product References**, and **Strain References** provide.
+The persona that answers customer questions about **Products** and **Strains**, using only what the **Retailer**'s catalog, **Product References**, and **Strain References** provide. Its spoken name is Bud.
 _Avoid_: Bot, chatbot, assistant
 
 **Source**:

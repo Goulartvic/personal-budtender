@@ -11,7 +11,7 @@ import { matchStrain, type ConfirmedStrain, type StrainCandidate, type StrainMat
 import { normalizeStrainName } from "../strains/normalize.js";
 import type { StrainReferenceProvider, StrainReferenceSource } from "../strains/provider.js";
 import { AgentUnavailableError } from "./errors.js";
-import { nameProducts, productsInView } from "./nameProducts.js";
+import { generalExplanation, nameProducts, productsInView } from "./nameProducts.js";
 
 export type RetailerSource = {
   kind: "retailer";
@@ -82,7 +82,16 @@ export type TurnResult = {
   accessories?: SpeakAccessory[];
 };
 
-export type SearchIntent = "alert" | "decline" | "redirect" | "product" | "list" | "strain";
+export type SearchIntent =
+  | "alert"
+  | "decline"
+  | "redirect"
+  | "education"
+  | "steer"
+  | "formats"
+  | "product"
+  | "list"
+  | "strain";
 
 export type SearchResult = {
   intent: SearchIntent;
@@ -106,15 +115,26 @@ export type SpeakPacket = {
   clarifying: boolean;
   warnings: { code: string }[];
   deals?: unknown[];
+  formats?: string[];
   products?: Array<Product | ProductIdentity>;
   reasons?: string[];
   accessories?: SpeakAccessory[];
   strainReference?: StrainSpeak;
 };
 
-const INTENTS = new Set<SearchIntent>(["alert", "decline", "redirect", "product", "list", "strain"]);
+const INTENTS = new Set<SearchIntent>([
+  "alert",
+  "decline",
+  "redirect",
+  "education",
+  "steer",
+  "formats",
+  "product",
+  "list",
+  "strain",
+]);
 
-const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect"]);
+const WITHHELD = new Set<SearchIntent>(["alert", "decline", "redirect", "education", "steer", "formats"]);
 
 export type TurnDeps = {
   search: (input: { messages: ChatMessage[]; products: Product[] }) => Promise<SearchResult>;
@@ -439,6 +459,131 @@ function withStrainReference(sources: TurnSource[], reference: StrainReferenceSo
   return [...sources, reference];
 }
 
+const FORMAT_WORDS: Record<string, string> = {
+  flower: "flower",
+  pre_roll: "pre-rolls",
+  vape: "vapes",
+  edible: "edibles",
+  oil: "oils",
+  capsule: "capsules",
+  beverage: "beverages",
+  concentrate: "concentrates",
+  topical: "topicals",
+  accessory: "accessories",
+};
+
+const WELLBEING =
+  /\bhow (?:are|r) (?:you|ya|u)\b|\bhow you doing\b|\bhow(?:'|’)s it going\b|\bhow is it going\b|\bhow(?:'|’)s your day\b|\bhow is your day\b/i;
+const IDENTITY = /\bwho are you\b|\bwho(?:'|’)s this\b|\bwhat(?:'|’)?s your name\b|\bwhat is your name\b/i;
+const NARROW =
+  /\bwhat should i get\b|\bhelp me choose\b|\bwhat do you recommend\b|\bwhat do you suggest\b|\brecommend something\b/i;
+
+type SteerKind = "wellbeing" | "identity" | "narrow" | "return";
+
+type SteerSubject =
+  | { kind: "none" }
+  | { kind: "one"; name: string }
+  | { kind: "choice"; products: Product[] };
+
+function spokenFormats(products: Product[]): string[] {
+  const formats: string[] = [];
+  const seen = new Set<string>();
+  for (const product of products) {
+    if (seen.has(product.category)) continue;
+    seen.add(product.category);
+    formats.push(FORMAT_WORDS[product.category] ?? product.category.replaceAll("_", " "));
+  }
+  return formats;
+}
+
+function steerKind(text: string): SteerKind {
+  if (NARROW.test(text)) return "narrow";
+  if (WELLBEING.test(text)) return "wellbeing";
+  if (IDENTITY.test(text)) return "identity";
+  return "return";
+}
+
+function latestMentionedStrain(messages: ChatMessage[], catalog: Product[]): string | undefined {
+  const names = [
+    ...new Set(
+      catalog
+        .map((product) => product.strainName)
+        .filter((name): name is string => name !== undefined && name.trim().length > 0),
+    ),
+  ];
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role !== "user") continue;
+    const found = mentionedStrains(messages[index].content, names);
+    if (found.length === 0) continue;
+    return names.find((name) => normalizeStrainName(name) === found[0]);
+  }
+  return undefined;
+}
+
+function steerSubject(
+  viewed: Product[] | undefined,
+  messages: ChatMessage[],
+  catalog: Product[],
+): SteerSubject {
+  if (viewed && viewed.length > 1) return { kind: "choice", products: viewed };
+  if (viewed && viewed.length === 1) return { kind: "one", name: viewed[0].name };
+  const strain = latestMentionedStrain(messages, catalog);
+  if (strain) return { kind: "one", name: strain };
+  return { kind: "none" };
+}
+
+function sizeWords(size: Product["size"]): string {
+  const base = `${size.amount} ${size.unit}`;
+  return size.count ? `${base} × ${size.count}` : base;
+}
+
+function choiceQuestion(products: Product[]): string {
+  const labels = products.map((product) => `the ${product.brand} ${product.name} ${sizeWords(product.size)}`);
+  if (labels.length === 2) return `Which one do you mean, ${labels[0]} or ${labels[1]}?`;
+  const last = labels[labels.length - 1];
+  return `Which one do you mean, ${labels.slice(0, -1).join(", ")}, or ${last}?`;
+}
+
+function steerReply(kind: SteerKind, retailerName: string, subject: SteerSubject): { reply: string; clarifying: boolean } {
+  if (kind === "narrow") return { reply: "What format are you after?", clarifying: false };
+  const tail =
+    subject.kind === "choice"
+      ? choiceQuestion(subject.products)
+      : subject.kind === "one"
+        ? `Still on the ${subject.name}?`
+        : "What format are you after?";
+  if (kind === "wellbeing") return { reply: `I'm doing good, thanks. ${tail}`, clarifying: subject.kind === "choice" };
+  if (kind === "identity") {
+    return {
+      reply: `I'm Bud, the budtender at ${retailerName}. ${tail}`,
+      clarifying: subject.kind === "choice",
+    };
+  }
+  return { reply: tail, clarifying: subject.kind === "choice" };
+}
+
+function steerResult(
+  retailerName: string,
+  latestText: string,
+  viewed: Product[] | undefined,
+  messages: ChatMessage[],
+  catalog: Product[],
+): TurnResult {
+  const subject = steerKind(latestText) === "narrow" ? { kind: "none" as const } : steerSubject(viewed, messages, catalog);
+  const spoken = steerReply(steerKind(latestText), retailerName, subject);
+  const products = spoken.clarifying && subject.kind === "choice" ? subject.products : [];
+  return {
+    reply: spoken.reply,
+    clarifying: spoken.clarifying,
+    sources: products.map((product) => ({
+      kind: "retailer" as const,
+      productId: product.id,
+      productName: product.name,
+    })),
+    warnings: [],
+  };
+}
+
 async function modelCall<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -454,12 +599,26 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const search = await modelCall(() => deps.search({ messages: input.messages, products: input.products }));
   const landing = readSearch(search);
-  const withheld = WITHHELD.has(landing.intent);
-  const named = withheld ? undefined : productsInView(input.messages, input.products);
+  const latestText = latestUserText(input.messages);
+  const viewed = productsInView(input.messages, input.products);
+  const explain =
+    landing.intent !== "alert" &&
+    landing.intent !== "decline" &&
+    landing.intent !== "steer" &&
+    landing.intent !== "formats" &&
+    viewed === undefined &&
+    generalExplanation(latestText);
+  const intentLanding: SearchIntent = explain ? "education" : landing.intent;
+  const withheld = WITHHELD.has(intentLanding);
+  const named = withheld ? undefined : viewed;
   const fromSearch =
-    landing.intent === "product" || landing.intent === "list" ? firstSeen(landing.products ?? []) : [];
-  const products = withheld ? [] : (named ?? fromSearch);
-  const intent = withheld ? landing.intent : named ? "product" : landing.intent;
+    intentLanding === "product" || intentLanding === "list" ? firstSeen(landing.products ?? []) : [];
+  const listSupersedes = intentLanding === "list" && nameProducts(latestText, input.products).length === 0;
+  const products = withheld ? [] : listSupersedes ? fromSearch : (named ?? fromSearch);
+  const intent: SearchIntent = withheld ? intentLanding : listSupersedes ? "list" : named ? "product" : intentLanding;
+  if (intent === "steer") {
+    return steerResult(input.retailerName, latestText, viewed, input.messages, input.products);
+  }
   let clarifying = intent === "product" && products.length > 1;
   const warnings: { code: string }[] = [];
   const spokenProducts: Array<Product | ProductIdentity> = clarifying
@@ -517,7 +676,8 @@ export async function runTurn(
     warnings,
   };
   if (strainPacket) packet.strainReference = strainPacket;
-  if (!withheld) packet.deals = [];
+  if (!withheld || intent === "formats") packet.deals = [];
+  if (intent === "formats") packet.formats = spokenFormats(input.products);
   if (spokenProducts.length > 0) packet.products = spokenProducts;
   if (packet.intent === "alert" && landing.reasons?.length) packet.reasons = [...landing.reasons];
 

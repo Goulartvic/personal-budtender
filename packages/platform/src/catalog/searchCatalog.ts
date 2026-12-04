@@ -35,6 +35,7 @@ export function searchCatalog(products: Product[], filters: CatalogFilters = {})
         product.brand,
         product.strainName,
         product.lineage,
+        product.accessoryKind?.replaceAll("_", " "),
         ...(product.terpenes?.map((terpene) => terpene.name) ?? []),
       ];
       const haystack = fields.filter((field): field is string => Boolean(field)).join("\n").toLowerCase();

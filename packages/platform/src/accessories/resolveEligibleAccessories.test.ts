@@ -397,45 +397,29 @@ describe("resolveEligibleAccessories", () => {
   });
 
   describe("the demo catalog", () => {
-    it("shows the lighters the shop sells whenever a pre-roll is in view", () => {
-      const landed = demoProduct("pink-kush-preroll");
-      expect(marked([landed], demo, "Harbour Pink Kush Pre-Roll 1 g")).toEqual([
-        { id: "wick-lighter", strength: "required" },
-        { id: "clip-lighter", strength: "required" },
+    it("shows the 510 batteries whenever the 510 cartridge is in view", () => {
+      const landed = demoProduct("rocket-fuel-510");
+      expect(marked([landed], demo, "How much is the RAD Rocket Fuel 510 Thread Cartridge?")).toEqual([
+        { id: "ness-510-battery", strength: "required" },
+        { id: "orange-510-battery", strength: "required" },
       ]);
     });
 
-    it("keeps hash, dabable, cartridge, disposable, oil, flower, and a formatless vape apart", () => {
-      expect(marked([demoProduct("kiln-hash")], demo, "what else")).toEqual([
-        { id: "wick-lighter", strength: "optional" },
-        { id: "clip-lighter", strength: "optional" },
+    it("adds the matching charger only when asked, and leaves unmatched kinds out", () => {
+      expect(marked([demoProduct("rocket-fuel-510")], demo, "what else")).toEqual([
+        { id: "ness-510-battery", strength: "required" },
+        { id: "orange-510-battery", strength: "required" },
+        { id: "feather-510-charger", strength: "optional" },
       ]);
-      expect(marked([demoProduct("melt-ice-hash")], demo, "what else")).toEqual([
-        { id: "beaker-bong", strength: "optional" },
-      ]);
-      expect(marked([demoProduct("slab-shatter")], demo, "anything else")).toEqual([
-        { id: "beaker-bong", strength: "optional" },
-      ]);
-      expect(marked([demoProduct("cartridge-510")], demo, "How much is the Harbour 510 Cartridge?")).toEqual([
-        { id: "battery-510", strength: "required" },
-      ]);
-      expect(marked([demoProduct("cartridge-510")], demo, "what else")).toEqual([
-        { id: "battery-510", strength: "required" },
-      ]);
-      expect(marked([demoProduct("usb-c-disposable")], demo, "what do I need")).toEqual([
-        { id: "usb-c-cable", strength: "optional" },
-      ]);
-      expect(marked([demoProduct("solo-disposable")], demo, "what else")).toEqual([]);
-      expect(marked([demoProduct("cask-oil")], demo, "what will I need")).toEqual([]);
-      expect(marked([demoProduct("citrus-spark")], demo, "what else")).toEqual([]);
-      expect(marked([demoProduct("night-chocolate")], demo, "accessory")).toEqual([]);
-      expect(marked([demoProduct("sparkling-berry")], demo, "anything else")).toEqual([]);
-      expect(marked([demoProduct("blue-dream-35")], demo, "what else")).toEqual([
-        { id: "wick-lighter", strength: "optional" },
-        { id: "beaker-bong", strength: "optional" },
-        { id: "clip-lighter", strength: "optional" },
-        { id: "straight-bong", strength: "optional" },
-      ]);
+      expect(marked([demoProduct("afghan-black-hash")], demo, "what else")).toEqual([]);
+      expect(marked([demoProduct("live-rosin-73u")], demo, "anything else")).toEqual([]);
+      expect(marked([demoProduct("blood-orange-disposable")], demo, "what do I need")).toEqual([]);
+      expect(marked([demoProduct("reign-drops")], demo, "what will I need")).toEqual([]);
+      expect(marked([demoProduct("kush-mints-35")], demo, "what else")).toEqual([]);
+      expect(marked([demoProduct("sour-melon-berry")], demo, "accessory")).toEqual([]);
+      expect(marked([demoProduct("blackberry-seltzer")], demo, "anything else")).toEqual([]);
+      expect(marked([demoProduct("relief-stick")], demo, "what else")).toEqual([]);
+      expect(marked([demoProduct("thc-capsules")], demo, "accessory")).toEqual([]);
     });
   });
 });

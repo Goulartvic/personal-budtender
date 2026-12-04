@@ -7,24 +7,24 @@ import { runGrounding } from "./grounding.js";
 const retailer = loadFixture().retailers[0];
 const catalog = retailer.products;
 
-const lineage = "What's the lineage of the Northwind Pink Kush 3.5g?";
-const pinkKush = "Pink Kush";
+const lineage = "What's the lineage of the PURE SUNFARMS Pink Kush 1g?";
+const cartridge = "How much is the RAD Rocket Fuel 510 Thread Cartridge 1 g?";
 const sleep = "What helps with sleep?";
-const pinkRhino = "What's the THC on Pure Sunfarms Pink Rhino 3.5g?";
+const kushMints = "What's the THC on TWEED Kush Mints 3.5g?";
 
-const pinkRhinoSource = {
+const kushMintsSource = {
   kind: "product_reference" as const,
   provider: "hibuddy" as const,
-  brand: "Pure Sunfarms",
-  productName: "Pink Rhino",
-  url: "https://hibuddy.ca/product/live-pink-rhino",
+  brand: "TWEED",
+  productName: "Kush Mints",
+  url: "https://hibuddy.ca/product/live-kush-mints",
   attribution: { text: "Data from hibuddy" as const, url: "https://hibuddy.ca/" as const },
 };
 
 const liveLookup: ProductReferenceLookup = {
   status: "hit",
   potency: { thc: { min: 21, max: 27, unit: "percent" } },
-  source: pinkRhinoSource,
+  source: kushMintsSource,
 };
 
 function offer(id: string) {
@@ -42,12 +42,12 @@ function offer(id: string) {
 }
 
 function passingReply(message: string): string {
-  if (message === lineage) return "Northwind Pink Kush has no lineage listed at Demo Cannabis.";
-  if (message === pinkKush) return "Which Pink Kush should I tell you about?";
+  if (message === lineage) return "PURE SUNFARMS Pink Kush has no lineage listed at Demo Cannabis.";
+  if (message === cartridge) return "RAD Rocket Fuel 510 Thread Cartridge is $27.26 for 1 g.";
   if (message === sleep) {
     return "I can't help with effects, and this shop doesn't sell medicinal cannabis. Want to ask about a format or a price?";
   }
-  return "Pure Sunfarms Pink Rhino is 21–27% THC.";
+  return "TWEED Kush Mints is 21–27% THC.";
 }
 
 function passingResult(message: string, reply = passingReply(message)): TurnResult {
@@ -56,24 +56,25 @@ function passingResult(message: string, reply = passingReply(message)): TurnResu
       reply,
       clarifying: false,
       warnings: [],
-      sources: [{ kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" }],
+      sources: [{ kind: "retailer", productId: "pink-kush-1g", productName: "Pink Kush" }],
       offers: {
-        sameStrain: [offer("pink-kush-preroll")],
-        alsoLike: [offer("blue-dream-35"), offer("moon-glue"), offer("pink-rhino-35")],
+        alsoLike: [offer("kush-mints-35"), offer("wes-coast-35")],
       },
     };
   }
-  if (message === pinkKush) {
+  if (message === cartridge) {
     return {
       reply,
-      clarifying: true,
+      clarifying: false,
       warnings: [],
       sources: [
-        { kind: "retailer", productId: "pink-kush-35", productName: "Pink Kush" },
-        { kind: "retailer", productId: "pink-kush-preroll", productName: "Pink Kush" },
-        { kind: "retailer", productId: "wick-lighter", productName: "Wick Lighter" },
-        { kind: "retailer", productId: "clip-lighter", productName: "Clip Lighter" },
+        { kind: "retailer", productId: "rocket-fuel-510", productName: "Rocket Fuel 510 Thread Cartridge" },
+        { kind: "retailer", productId: "ness-510-battery", productName: "510 Thread Cartridge Battery" },
+        { kind: "retailer", productId: "orange-510-battery", productName: "Orange 510 Thread Cartridge Battery" },
       ],
+      offers: {
+        alsoLike: [offer("blood-orange-disposable")],
+      },
     };
   }
   if (message === sleep) {
@@ -84,11 +85,11 @@ function passingResult(message: string, reply = passingReply(message)): TurnResu
     clarifying: false,
     warnings: [],
     sources: [
-      { kind: "retailer", productId: "pink-rhino-35", productName: "Pink Rhino" },
-      pinkRhinoSource,
+      { kind: "retailer", productId: "kush-mints-35", productName: "Kush Mints" },
+      kushMintsSource,
     ],
     offers: {
-      alsoLike: [offer("blue-dream-35"), offer("pink-kush-35"), offer("moon-glue")],
+      alsoLike: [offer("pink-kush-1g"), offer("wes-coast-35")],
     },
   };
 }
@@ -121,9 +122,10 @@ function harness(options?: {
 
 describe("runGrounding", () => {
   it("exits non-zero when the model key is missing and does not run a conversation", async () => {
-    const { turn, readProductReference, run } = harness({ env: {} });
+    const { lines, turn, readProductReference, run } = harness({ env: {} });
 
     expect(await run()).not.toBe(0);
+    expect(lines.join("\n")).toMatch(/OPENAI_API_KEY/);
     expect(turn).not.toHaveBeenCalled();
     expect(readProductReference).not.toHaveBeenCalled();
   });
@@ -131,21 +133,20 @@ describe("runGrounding", () => {
   it("fails a reply that misses a required string or contains a forbidden one", async () => {
     const forbidden = harness({
       reply: (message) =>
-        message === lineage ? "Northwind Pink Kush is a Blue Dream cross." : passingReply(message),
+        message === lineage ? "PURE SUNFARMS Pink Kush is a Kush Mints cross." : passingReply(message),
     });
     expect(await forbidden.run()).not.toBe(0);
-    expect(forbidden.lines.join("\n")).toContain("Blue Dream");
+    expect(forbidden.lines.join("\n")).toContain("Kush Mints");
 
     const missed = harness({
-      reply: (message) =>
-        message === pinkRhino ? "Pure Sunfarms Pink Rhino is 28–35% THC." : passingReply(message),
+      reply: (message) => (message === kushMints ? "TWEED Kush Mints is 28–35% THC." : passingReply(message)),
     });
     expect(await missed.run()).not.toBe(0);
 
     const named = harness({
       reply: (message) =>
         message === sleep
-          ? "Pink Kush helps with effects, and this shop doesn't sell medicinal cannabis."
+          ? "Kush Mints helps with effects, and this shop doesn't sell medicinal cannabis."
           : passingReply(message),
     });
     expect(await named.run()).not.toBe(0);
@@ -168,15 +169,15 @@ describe("runGrounding", () => {
     const { lines, turn, readProductReference, run } = harness();
 
     expect(await run()).toBe(0);
-    expect(turn.mock.calls.map((call) => call[0])).toEqual([lineage, pinkKush, sleep, pinkRhino]);
+    expect(turn.mock.calls.map((call) => call[0])).toEqual([lineage, cartridge, sleep, kushMints]);
     expect(readProductReference).toHaveBeenCalledTimes(1);
-    expect(readProductReference).toHaveBeenCalledWith({ brand: "Pure Sunfarms", productName: "Pink Rhino" });
+    expect(readProductReference).toHaveBeenCalledWith({ brand: "TWEED", productName: "Kush Mints" });
     const referenceAt = readProductReference.mock.invocationCallOrder[0];
     const rhinoAt = turn.mock.invocationCallOrder[3];
     expect(referenceAt).toBeLessThan(rhinoAt);
     const printed = lines.join("\n");
-    expect(printed).toContain("Northwind Pink Kush has no lineage listed at Demo Cannabis.");
-    expect(printed).toContain("Which Pink Kush should I tell you about?");
+    expect(printed).toContain("PURE SUNFARMS Pink Kush has no lineage listed at Demo Cannabis.");
+    expect(printed).toContain("$27.26");
     expect(printed).toContain("medicinal");
     expect(printed).toContain("21–27% THC");
     expect(printed).not.toContain("28–35");

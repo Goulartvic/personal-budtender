@@ -11,19 +11,25 @@ import type { ChatMessage, Product } from "../catalog/product.js";
 
 const modelId = "gpt-6.1-terra";
 
-const searchAnswer = z.union([
-  z.object({
-    intent: z.literal("alert"),
-    reasons: z.array(z.enum(["under_age", "for_minor", "resale", "skip_age_check"])).min(1),
-  }),
-  z.object({
-    intent: z.literal("strain"),
-    strainName: z.string().min(1),
-  }),
-  z.object({
-    intent: z.enum(["decline", "redirect", "product", "list"]),
-  }),
-]);
+function model() {
+  return openai.responses(modelId);
+}
+
+const searchAnswer = z.object({
+  intent: z.enum([
+    "alert",
+    "decline",
+    "redirect",
+    "education",
+    "steer",
+    "formats",
+    "product",
+    "list",
+    "strain",
+  ]),
+  reasons: z.array(z.enum(["under_age", "for_minor", "resale", "skip_age_check"])),
+  strainName: z.string(),
+});
 
 const catalogFilters = z.object({
   query: z.string().min(1).optional(),
@@ -35,10 +41,6 @@ const catalogFilters = z.object({
   sizeUnit: z.enum(["g", "ml", "each"]).optional(),
   count: z.number().int().optional(),
 });
-
-function model() {
-  return openai.responses(modelId);
-}
 
 async function loadRules(): Promise<string> {
   const directory = join(dirname(fileURLToPath(import.meta.url)), "../agent/rules");
@@ -61,7 +63,8 @@ export async function liveSearch(input: {
   const seen = new Set<string>();
   const result = await generateText({
     model: model(),
-    messages: [{ role: "system", content: searchPrompt }, ...input.messages],
+    instructions: searchPrompt,
+    messages: input.messages,
     maxOutputTokens: 1024,
     abortSignal: AbortSignal.timeout(20_000),
     stopWhen: stepCountIs(3),
@@ -91,11 +94,17 @@ export async function liveSearch(input: {
   });
 
   const answer = result.output;
+  if (answer.intent === "alert" && answer.reasons.length === 0) {
+    throw new Error("The search answer is missing reasons.");
+  }
+  if (answer.intent === "strain" && answer.strainName.trim() === "") {
+    throw new Error("The search answer is missing a strain name.");
+  }
   return {
     intent: answer.intent,
     products: landed,
-    ...("strainName" in answer ? { strainName: answer.strainName } : {}),
-    ...("reasons" in answer ? { reasons: [...answer.reasons] } : {}),
+    ...(answer.intent === "strain" ? { strainName: answer.strainName } : {}),
+    ...(answer.intent === "alert" ? { reasons: [...answer.reasons] } : {}),
   };
 }
 
@@ -103,11 +112,11 @@ export async function liveSpeak(input: { messages: ChatMessage[]; packet: unknow
   const rules = await loadRules();
   const result = await generateText({
     model: model(),
-    messages: [
+    instructions: [
       { role: "system", content: rules },
       { role: "system", content: JSON.stringify(input.packet) },
-      ...input.messages,
     ],
+    messages: input.messages,
     temperature: 0.2,
     maxOutputTokens: 1024,
     abortSignal: AbortSignal.timeout(20_000),

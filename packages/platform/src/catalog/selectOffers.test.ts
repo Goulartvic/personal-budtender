@@ -12,17 +12,12 @@ function byId(id: string) {
 }
 
 describe("selectOffers", () => {
-  it("offers the other Blue Dream, then the other flowers, in catalog order", () => {
-    const offers = selectOffers(byId("blue-dream-35"), products);
+  it("offers the other flowers in catalog order when the strain is alone", () => {
+    const offers = selectOffers(byId("pink-kush-1g"), products);
 
-    expect(offers.sameStrain.map((product) => product.id)).toEqual(["blue-dream-5pack"]);
-    expect(offers.alsoLike.map((product) => product.id)).toEqual([
-      "pink-kush-35",
-      "moon-glue",
-      "pink-rhino-35",
-    ]);
-    expect(offers.sameStrain[0]).toBe(byId("blue-dream-5pack"));
-    expect(offers.alsoLike[0]).toBe(byId("pink-kush-35"));
+    expect(offers.sameStrain).toEqual([]);
+    expect(offers.alsoLike.map((product) => product.id)).toEqual(["kush-mints-35", "wes-coast-35"]);
+    expect(offers.alsoLike[0]).toBe(byId("kush-mints-35"));
   });
 
   it("matches a strain name after case, whitespace, and punctuation, with the words in the same order", () => {
@@ -48,30 +43,22 @@ describe("selectOffers", () => {
     expect(blue.alsoLike.map((product) => product.id)).toEqual(["reversed", "longer"]);
   });
 
-  it("pulls the Harbour Pink Kush pre-roll into the same strain and leaves it out of the other flowers", () => {
-    const offers = selectOffers(byId("pink-kush-35"), products);
-
-    expect(offers.sameStrain.map((product) => product.id)).toEqual(["pink-kush-preroll"]);
-    expect(offers.alsoLike.map((product) => product.id)).toEqual([
-      "blue-dream-35",
-      "moon-glue",
-      "pink-rhino-35",
-    ]);
-  });
-
-  it("offers the other flowers only when the Product has no strain name", () => {
-    const offers = selectOffers(byId("pink-rhino-35"), products);
+  it("keeps a pre-roll with another strain out of the flower row", () => {
+    const offers = selectOffers(byId("wes-coast-35"), products);
 
     expect(offers.sameStrain).toEqual([]);
-    expect(offers.alsoLike.map((product) => product.id)).toEqual([
-      "blue-dream-35",
-      "pink-kush-35",
-      "moon-glue",
-    ]);
+    expect(offers.alsoLike.map((product) => product.id)).toEqual(["pink-kush-1g", "kush-mints-35"]);
+  });
+
+  it("offers the other pre-roll when the strain is not shared", () => {
+    const offers = selectOffers(byId("sage-n-sour"), products);
+
+    expect(offers.sameStrain).toEqual([]);
+    expect(offers.alsoLike.map((product) => product.id)).toEqual(["liquid-imagination-preroll"]);
   });
 
   it("returns two empty lists when nothing else shares the strain or the category", () => {
-    const offers = selectOffers(byId("night-chocolate"), products);
+    const offers = selectOffers(byId("sour-melon-berry"), products);
 
     expect(offers.sameStrain).toEqual([]);
     expect(offers.alsoLike).toEqual([]);

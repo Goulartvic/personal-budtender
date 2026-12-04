@@ -145,6 +145,13 @@ function narrowedByPointer(text: string, products: Product[]): Product[] {
   return pool;
 }
 
+export function generalExplanation(text: string): boolean {
+  if (statedCategories(text).length > 0) return false;
+  if (!/\b(?:what(?:'s| is| are)|difference between)\b/i.test(text)) return false;
+  if (statedTypes(text).length > 0) return true;
+  return /\b(?:terpenes?|cannabinoids?|thc|cbd)\b/i.test(text);
+}
+
 export function productsInView(messages: { role: string; content: string }[], products: Product[]): Product[] | undefined {
   let establishing = -1;
   let named: Product[] | undefined;
@@ -159,6 +166,25 @@ export function productsInView(messages: { role: string; content: string }[], pr
     }
   }
   if (!named) return undefined;
+
+  let latest = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role !== "user") continue;
+    latest = index;
+    break;
+  }
+  if (latest > establishing) {
+    const categories = statedCategories(messages[latest].content);
+    const types = statedTypes(messages[latest].content);
+    if (categories.length > 0 || types.length > 0) {
+      const agreed = named.filter(
+        (product) =>
+          agreesWhenBothState(product.category, categories) && agreesWhenBothState(product.labelledType, types),
+      );
+      if (agreed.length === 0) return undefined;
+      named = agreed;
+    }
+  }
 
   for (let index = messages.length - 1; index > establishing; index -= 1) {
     const message = messages[index];

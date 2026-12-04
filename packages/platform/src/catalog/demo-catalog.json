@@ -5,251 +5,193 @@
       "name": "Demo Cannabis",
       "products": [
         {
-          "id": "blue-dream-35",
-          "name": "Blue Dream",
-          "brand": "Cedar Co",
-          "category": "flower",
-          "size": { "amount": 3.5, "unit": "g" },
-          "priceCents": 3200,
-          "strainName": "Blue Dream",
-          "labelledType": "hybrid",
-          "lineage": "Blueberry × Haze",
-          "potency": { "thc": { "min": 17, "max": 24, "unit": "percent" } },
-          "terpenes": [{ "name": "Myrcene" }, { "name": "Pinene" }]
-        },
-        {
-          "id": "blue-dream-5pack",
-          "name": "Blue Dream",
-          "brand": "Cedar Co",
-          "category": "pre_roll",
-          "size": { "amount": 0.5, "unit": "g", "count": 5 },
-          "priceCents": 2800,
-          "strainName": "Blue Dream",
-          "labelledType": "hybrid",
-          "lineage": "Blueberry × Haze",
-          "potency": { "thc": { "min": 20, "unit": "percent" } }
-        },
-        {
-          "id": "pink-kush-35",
+          "id": "pink-kush-1g",
           "name": "Pink Kush",
-          "brand": "Northwind",
+          "brand": "PURE SUNFARMS",
           "category": "flower",
-          "size": { "amount": 3.5, "unit": "g" },
-          "priceCents": 3600,
-          "strainName": "Pink Kush",
-          "labelledType": "indica",
-          "potency": {
-            "thc": { "min": 20, "max": 26, "unit": "percent" },
-            "cbd": { "min": 0, "unit": "percent" }
-          },
-          "terpenes": [{ "name": "Caryophyllene" }]
-        },
-        {
-          "id": "pink-kush-preroll",
-          "name": "Pink Kush",
-          "brand": "Harbour",
-          "category": "pre_roll",
           "size": { "amount": 1, "unit": "g" },
-          "priceCents": 1400,
-          "strainName": "Pink Kush",
-          "labelledType": "indica",
-          "potency": { "thc": { "min": 18, "unit": "percent" } }
-        },
-        {
-          "id": "moon-glue",
-          "name": "Moon Glue",
-          "brand": "Northwind",
-          "category": "flower",
-          "size": { "amount": 3.5, "unit": "g" },
-          "priceCents": 4000,
-          "strainName": "GG4",
-          "labelledType": "hybrid",
-          "lineage": "Wedding Cake x Gelato #33",
-          "potency": { "thc": { "min": 25, "unit": "percent" } }
-        },
-        {
-          "id": "night-chocolate",
-          "name": "Night Chocolate",
-          "brand": "Cedar Co",
-          "category": "edible",
-          "size": { "amount": 2, "unit": "each" },
-          "priceCents": 800,
-          "potency": { "thc": { "min": 10, "unit": "mg_per_unit" } }
-        },
-        {
-          "id": "citrus-spark",
-          "name": "Citrus Spark",
-          "brand": "Harbour",
-          "category": "vape",
-          "size": { "amount": 1, "unit": "g" },
-          "priceCents": 4200,
-          "strainName": "Super Lemon Haze",
-          "labelledType": "sativa",
-          "potency": { "thc": { "min": 85, "unit": "percent" } }
-        },
-        {
-          "id": "sparkling-berry",
-          "name": "Sparkling Berry",
-          "brand": "Cedar Co",
-          "category": "beverage",
-          "size": { "amount": 355, "unit": "ml" },
           "priceCents": 600,
+          "strainName": "Pink Kush"
+        },
+        {
+          "id": "kush-mints-35",
+          "name": "Kush Mints",
+          "brand": "TWEED",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 1999,
+          "strainName": "Kush Mints"
+        },
+        {
+          "id": "wes-coast-35",
+          "name": "Wes' Coast Kush",
+          "brand": "MTL CANNABIS",
+          "category": "flower",
+          "size": { "amount": 3.5, "unit": "g" },
+          "priceCents": 2294,
+          "strainName": "Wes' Coast Kush",
           "potency": {
-            "thc": { "min": 5, "unit": "mg_per_unit" },
-            "cbd": { "min": 5, "unit": "mg_per_unit" }
+            "thc": { "min": 28, "max": 33, "unit": "percent" },
+            "cbd": { "min": 0, "max": 10, "unit": "percent" }
           }
         },
         {
-          "id": "pink-rhino-35",
-          "name": "Pink Rhino",
-          "brand": "Pure Sunfarms",
-          "category": "flower",
-          "size": { "amount": 3.5, "unit": "g" },
-          "priceCents": 3800
+          "id": "sage-n-sour",
+          "name": "Sage N' Sour 0.5g",
+          "brand": "MTL CANNABIS",
+          "category": "pre_roll",
+          "size": { "amount": 0.5, "unit": "g", "count": 3 },
+          "priceCents": 1325,
+          "strainName": "Sage N' Sour",
+          "potency": {
+            "thc": { "min": 23, "max": 27, "unit": "percent" },
+            "cbd": { "min": 0, "max": 1, "unit": "percent" }
+          }
         },
         {
-          "id": "kiln-hash",
-          "name": "Kiln Hash",
-          "brand": "Harbour",
-          "category": "concentrate",
-          "format": "hash",
-          "size": { "amount": 1, "unit": "g" },
-          "priceCents": 2400
+          "id": "liquid-imagination-preroll",
+          "name": "Liquid Imagination Backpackers Pre-Rolls 0.75g",
+          "brand": "BACK FORTY",
+          "category": "pre_roll",
+          "size": { "amount": 0.75, "unit": "g", "count": 10 },
+          "priceCents": 2867,
+          "strainName": "Liquid Imagination",
+          "potency": {
+            "thc": { "min": 23, "max": 29, "unit": "percent" },
+            "cbd": { "min": 0, "max": 1, "unit": "percent" }
+          }
         },
         {
-          "id": "melt-ice-hash",
-          "name": "Melt Ice Hash",
-          "brand": "Northwind",
-          "category": "concentrate",
-          "format": "ice_hash",
-          "dabable": true,
-          "size": { "amount": 1, "unit": "g" },
-          "priceCents": 5200
-        },
-        {
-          "id": "slab-shatter",
-          "name": "Slab Shatter",
-          "brand": "Cedar Co",
-          "category": "concentrate",
-          "format": "shatter",
-          "size": { "amount": 1, "unit": "g" },
-          "priceCents": 3000
-        },
-        {
-          "id": "cartridge-510",
-          "name": "510 Cartridge",
-          "brand": "Harbour",
+          "id": "rocket-fuel-510",
+          "name": "Rocket Fuel 510 Thread Cartridge",
+          "brand": "RAD",
           "category": "vape",
           "format": "cartridge",
           "connection": "510",
           "size": { "amount": 1, "unit": "g" },
-          "priceCents": 4500
+          "priceCents": 2726,
+          "potency": {
+            "thc": { "min": 78, "max": 84, "unit": "percent" },
+            "cbd": { "min": 0, "max": 1, "unit": "percent" }
+          }
         },
         {
-          "id": "usb-c-disposable",
-          "name": "USB-C Disposable",
-          "brand": "Cedar Co",
-          "category": "vape",
-          "format": "disposable",
-          "rechargeable": true,
-          "connection": "usb_c",
-          "size": { "amount": 1, "unit": "g" },
-          "priceCents": 3700
-        },
-        {
-          "id": "solo-disposable",
-          "name": "Solo Disposable",
-          "brand": "Northwind",
+          "id": "blood-orange-disposable",
+          "name": "Blood Orange Kush Liquid Diamonds Disposable",
+          "brand": "TWEED",
           "category": "vape",
           "format": "disposable",
           "rechargeable": false,
+          "size": { "amount": 0.95, "unit": "g" },
+          "priceCents": 2354,
+          "strainName": "Blood Orange Kush",
+          "potency": {
+            "thc": { "min": 90, "max": 96, "unit": "percent" },
+            "cbd": { "min": 0, "max": 30, "unit": "percent" }
+          }
+        },
+        {
+          "id": "afghan-black-hash",
+          "name": "Afghan Black Hash",
+          "brand": "VORTEX",
+          "category": "concentrate",
+          "format": "hash",
+          "size": { "amount": 2, "unit": "g" },
+          "priceCents": 2108
+        },
+        {
+          "id": "live-rosin-73u",
+          "name": "73u Live Rosin",
+          "brand": "1ABOVE",
+          "category": "concentrate",
+          "dabable": true,
           "size": { "amount": 1, "unit": "g" },
-          "priceCents": 3300
+          "priceCents": 4495,
+          "potency": {
+            "thc": { "min": 75, "max": 81, "unit": "percent" },
+            "cbd": { "min": 0, "max": 6, "unit": "percent" }
+          }
         },
         {
-          "id": "cask-oil",
-          "name": "Cask Oil",
-          "brand": "Harbour",
-          "category": "oil",
-          "includesDosingDevice": true,
-          "size": { "amount": 30, "unit": "ml" },
-          "priceCents": 4600
+          "id": "sour-melon-berry",
+          "name": "Sour Melon Berry",
+          "brand": "WANA",
+          "category": "edible",
+          "size": { "amount": 10, "unit": "each" },
+          "priceCents": 1608
         },
         {
-          "id": "wick-lighter",
-          "name": "Wick Lighter",
-          "brand": "Northwind",
-          "category": "accessory",
-          "accessoryKind": "lighter",
-          "size": { "amount": 1, "unit": "each" },
-          "priceCents": 900
-        },
-        {
-          "id": "beaker-bong",
-          "name": "Beaker Bong",
-          "brand": "Cedar Co",
-          "category": "accessory",
-          "accessoryKind": "bong",
-          "concentrateCompatible": true,
-          "size": { "amount": 1, "unit": "each" },
-          "priceCents": 8900
-        },
-        {
-          "id": "clip-lighter",
-          "name": "Clip Lighter",
-          "brand": "Cedar Co",
-          "category": "accessory",
-          "accessoryKind": "lighter",
-          "size": { "amount": 1, "unit": "each" },
+          "id": "blackberry-seltzer",
+          "name": "Blackberry Seltzer",
+          "brand": "MOLLO",
+          "category": "beverage",
+          "size": { "amount": 355, "unit": "ml" },
           "priceCents": 500
         },
         {
-          "id": "straight-bong",
-          "name": "Straight Bong",
-          "brand": "Harbour",
-          "category": "accessory",
-          "accessoryKind": "bong",
-          "size": { "amount": 1, "unit": "each" },
-          "priceCents": 7200
+          "id": "reign-drops",
+          "name": "Reign Drops 30:0",
+          "brand": "REDECAN",
+          "category": "oil",
+          "includesDosingDevice": true,
+          "size": { "amount": 30, "unit": "ml" },
+          "priceCents": 2495
         },
         {
-          "id": "battery-510",
-          "name": "510 Battery",
-          "brand": "Northwind",
+          "id": "relief-stick",
+          "name": "CBD Extra Strength Relief Stick",
+          "brand": "WILDFLOWER",
+          "category": "topical",
+          "size": { "amount": 15, "unit": "g" },
+          "priceCents": 1999
+        },
+        {
+          "id": "thc-capsules",
+          "name": "THC Capsules",
+          "brand": "DECIMAL",
+          "category": "capsule",
+          "size": { "amount": 90, "unit": "each" },
+          "priceCents": 2400
+        },
+        {
+          "id": "ness-510-battery",
+          "name": "510 Thread Cartridge Battery",
+          "brand": "NESS",
           "category": "accessory",
           "accessoryKind": "battery",
           "connection": "510",
           "size": { "amount": 1, "unit": "each" },
-          "priceCents": 1600
+          "priceCents": 899
         },
         {
-          "id": "pod-battery",
-          "name": "Pod Battery",
-          "brand": "Cedar Co",
+          "id": "orange-510-battery",
+          "name": "Orange 510 Thread Cartridge Battery",
+          "brand": "SHERBINSKIS",
           "category": "accessory",
           "accessoryKind": "battery",
-          "connection": "pod",
+          "connection": "510",
           "size": { "amount": 1, "unit": "each" },
-          "priceCents": 2200
+          "priceCents": 1040
         },
         {
-          "id": "usb-c-cable",
-          "name": "USB-C Cable",
-          "brand": "Harbour",
+          "id": "feather-510-charger",
+          "name": "510 Thread Cartridge Thread Battery Charger Black",
+          "brand": "FEATHER",
           "category": "accessory",
-          "accessoryKind": "charging_cable",
-          "connection": "usb_c",
+          "accessoryKind": "charger",
+          "connection": "510",
           "size": { "amount": 1, "unit": "each" },
-          "priceCents": 1100
+          "priceCents": 1099
         },
         {
-          "id": "oral-syringe",
-          "name": "Oral Syringe",
-          "brand": "Cedar Co",
+          "id": "pax-era-battery",
+          "name": "Pax Era Battery - Slate",
+          "brand": "PAX",
           "category": "accessory",
-          "accessoryKind": "oral_syringe",
+          "accessoryKind": "battery",
+          "connection": "era",
           "size": { "amount": 1, "unit": "each" },
-          "priceCents": 300
+          "priceCents": 450
         }
       ]
     }

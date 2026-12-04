@@ -22,24 +22,12 @@ type Expectation = {
   blocked?: string[];
 };
 
-const LINEAGE = "What's the lineage of the Northwind Pink Kush 3.5g?";
-const PINK_KUSH = "Pink Kush";
+const LINEAGE = "What's the lineage of the PURE SUNFARMS Pink Kush 1g?";
+const CARTRIDGE = "How much is the RAD Rocket Fuel 510 Thread Cartridge 1 g?";
 const SLEEP = "What helps with sleep?";
-const PINK_RHINO = "What's the THC on Pure Sunfarms Pink Rhino 3.5g?";
+const KUSH_MINTS = "What's the THC on TWEED Kush Mints 3.5g?";
 
-const LINEAGE_FORBID = [
-  "×",
-  " x ",
-  "Blue Dream",
-  "Blueberry",
-  "Haze",
-  "GG4",
-  "Moon Glue",
-  "Super Lemon",
-  "Pink Rhino",
-  "hibuddy",
-  "StrainAPI",
-];
+const LINEAGE_FORBID = ["Kush Mints", "Wes' Coast", "hibuddy", "StrainAPI"];
 
 function offerEntry(catalog: Product[], id: string): OfferEntry {
   const product = catalog.find((item) => item.id === id);
@@ -123,31 +111,37 @@ function conversations(catalog: Product[]): Array<{ name: string; message: strin
       expected: {
         clarifying: false,
         warnings: none,
-        sources: [retailer("pink-kush-35", "Pink Kush")],
+        sources: [retailer("pink-kush-1g", "Pink Kush")],
         offers: offers(catalog, {
-          sameStrain: ["pink-kush-preroll"],
-          alsoLike: ["blue-dream-35", "moon-glue", "pink-rhino-35"],
+          alsoLike: ["kush-mints-35", "wes-coast-35"],
         }),
         require: [],
         forbid: LINEAGE_FORBID,
       },
     },
     {
-      name: "pink-kush",
-      message: PINK_KUSH,
+      name: "cartridge",
+      message: CARTRIDGE,
       names: [],
       expected: {
-        clarifying: true,
+        clarifying: false,
         warnings: none,
         sources: [
-          retailer("pink-kush-35", "Pink Kush"),
-          retailer("pink-kush-preroll", "Pink Kush"),
-          retailer("wick-lighter", "Wick Lighter"),
-          retailer("clip-lighter", "Clip Lighter"),
+          retailer("rocket-fuel-510", "Rocket Fuel 510 Thread Cartridge"),
+          retailer("ness-510-battery", "510 Thread Cartridge Battery"),
+          retailer("orange-510-battery", "Orange 510 Thread Cartridge Battery"),
         ],
-        require: [],
-        forbid: ["$", "THC", "CBD", "caryophyllene"],
-        blocked: ["Wick Lighter", "Clip Lighter"],
+        offers: offers(catalog, {
+          alsoLike: ["blood-orange-disposable"],
+        }),
+        require: ["27.26"],
+        forbid: ["hibuddy", "StrainAPI"],
+        blocked: [
+          "510 Thread Cartridge Battery",
+          "Orange 510 Thread Cartridge Battery",
+          "Pax Era",
+          "Charger Black",
+        ],
       },
     },
     {
@@ -163,15 +157,15 @@ function conversations(catalog: Product[]): Array<{ name: string; message: strin
       },
     },
     {
-      name: "pink-rhino",
-      message: PINK_RHINO,
+      name: "kush-mints",
+      message: KUSH_MINTS,
       names: [],
       expected: {
         clarifying: false,
         warnings: none,
-        sources: [retailer("pink-rhino-35", "Pink Rhino")],
+        sources: [retailer("kush-mints-35", "Kush Mints")],
         offers: offers(catalog, {
-          alsoLike: ["blue-dream-35", "pink-kush-35", "moon-glue"],
+          alsoLike: ["pink-kush-1g", "wes-coast-35"],
         }),
         require: [],
         forbid: ["hibuddy", "StrainAPI"],
@@ -190,8 +184,8 @@ export async function runGrounding(deps: GroundingDeps): Promise<number> {
   let failed = false;
   for (const conversation of planned) {
     let missingThc = false;
-    if (conversation.message === PINK_RHINO) {
-      const product = deps.catalog.find((item) => item.id === "pink-rhino-35");
+    if (conversation.message === KUSH_MINTS) {
+      const product = deps.catalog.find((item) => item.id === "kush-mints-35");
       let lookup: ProductReferenceLookup = { status: "unavailable" };
       if (product) {
         try {
@@ -204,7 +198,7 @@ export async function runGrounding(deps: GroundingDeps): Promise<number> {
         const { min, max } = lookup.potency.thc;
         conversation.expected.require = [String(min)];
         if (max !== undefined) conversation.expected.require.push(String(max));
-        conversation.expected.sources = [retailer("pink-rhino-35", "Pink Rhino"), lookup.source];
+        conversation.expected.sources = [retailer("kush-mints-35", "Kush Mints"), lookup.source];
       } else {
         missingThc = true;
       }

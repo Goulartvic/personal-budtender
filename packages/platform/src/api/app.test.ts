@@ -11,30 +11,24 @@ const turn: TurnResult = {
 };
 
 const productIds = [
-  "blue-dream-35",
-  "blue-dream-5pack",
-  "pink-kush-35",
-  "pink-kush-preroll",
-  "moon-glue",
-  "night-chocolate",
-  "citrus-spark",
-  "sparkling-berry",
-  "pink-rhino-35",
-  "kiln-hash",
-  "melt-ice-hash",
-  "slab-shatter",
-  "cartridge-510",
-  "usb-c-disposable",
-  "solo-disposable",
-  "cask-oil",
-  "wick-lighter",
-  "beaker-bong",
-  "clip-lighter",
-  "straight-bong",
-  "battery-510",
-  "pod-battery",
-  "usb-c-cable",
-  "oral-syringe",
+  "pink-kush-1g",
+  "kush-mints-35",
+  "wes-coast-35",
+  "sage-n-sour",
+  "liquid-imagination-preroll",
+  "rocket-fuel-510",
+  "blood-orange-disposable",
+  "afghan-black-hash",
+  "live-rosin-73u",
+  "sour-melon-berry",
+  "blackberry-seltzer",
+  "reign-drops",
+  "relief-stick",
+  "thc-capsules",
+  "ness-510-battery",
+  "orange-510-battery",
+  "feather-510-charger",
+  "pax-era-battery",
 ];
 
 function appWith(runTurn: RunTurn) {
@@ -73,13 +67,10 @@ describe("POST /v1/chat", () => {
       { role: "user", content: "Cedar Co Blue Dream 3.5 g" },
     ]);
     expect(seen?.products.map((product) => product.id)).toEqual(productIds);
-    expect(seen?.products.find((product) => product.id === "pink-rhino-35")).not.toHaveProperty("lineage");
-    expect(seen?.products.find((product) => product.id === "pink-rhino-35")).not.toHaveProperty("strainName");
-    expect(seen?.products.find((product) => product.id === "pink-rhino-35")).not.toHaveProperty("potency");
-    expect(seen?.products.find((product) => product.id === "pink-kush-35")?.potency?.cbd).toEqual({
-      min: 0,
-      unit: "percent",
-    });
+    expect(seen?.products.find((product) => product.id === "kush-mints-35")).not.toHaveProperty("potency");
+    expect(seen?.products.find((product) => product.id === "pink-kush-1g")).not.toHaveProperty("potency");
+    expect(seen?.products.find((product) => product.id === "pink-kush-1g")?.strainName).toBe("Pink Kush");
+    expect(seen?.products.find((product) => product.id === "rocket-fuel-510")?.connection).toBe("510");
   });
 
   it("strips unknown request keys before the turn", async () => {

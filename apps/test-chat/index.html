@@ -149,7 +149,9 @@ const COPY = {
   product_reference_unavailable: "I couldn't load the outside product listing just now.",
 };
 
-const history = [];
+const STORE = "Demo Cannabis";
+const OPENER = `I'm Bud, the budtender at ${STORE}. What can I get for you?`;
+const history = [{ role: "assistant", content: OPENER }];
 const thread = document.querySelector("#thread");
 const form = document.querySelector("#composer");
 const input = document.querySelector("#message");
@@ -245,7 +247,7 @@ function accessoryList(body) {
     if (item.strength) parts.push(item.strength);
     return `<li>${parts.filter((part) => part !== "").map((part) => esc(part)).join(" · ")}</li>`;
   }).join("");
-  return `<ul class="accessories">${rows}</ul>`;
+  return `<p class="group-label">Accessories</p><ul class="accessories">${rows}</ul>`;
 }
 
 function showReply(body) {
@@ -294,6 +296,7 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+add(`<div class="assist"><p class="reply">${esc(OPENER)}</p></div>`);
 input.focus();
 </script>
 </body>

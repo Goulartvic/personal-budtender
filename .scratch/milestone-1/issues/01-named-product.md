@@ -1,0 +1,33 @@
+# 01: A named Product answers with the shop's facts
+
+**What to build:** A customer asks the test chat about one Product Demo Cannabis sells. The reply states the price, size, and other facts the shop printed, in a counter voice, with that Product as a footnote. A follow-up that names no new Product stays on it. A Product the shop does not sell gets a plain "we don't have that." A message that is too long, an unknown store, or a failure comes back in that same voice, and the failed turn is left out of the next request. This ticket answers from the shop's catalog only. Decisions live in the Milestone 1 spec under the budtender-core effort. Where this ticket and that spec disagree, the spec wins.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** resolved
+
+- [ ] The test chat shows Demo Cannabis as the store heading. Customer messages sit on the right. The reply sits on the left.
+- [ ] The page sends the Retailer id `demo` and the messages so far, at most the last 20, still alternating and still ending on the new user message. It posts to the local Platform unless the page is opened with another API origin.
+- [ ] Brand, product name, and size may sit in any order and still name that Product. The product name keeps its own word order, so "Pink Rhino" stays in that order and "Rhino Pink" is a different name.
+- [ ] `3.5g` and `3.5 g` agree. `g`, `gram`, and `grams` agree, as do `ml` and `millilitre`. A stated count of 5 is the pre-roll with a count of 5, not the 3.5 g flower.
+- [ ] A labelled type or a category that appears on only one side still finds the Product. When both sides state one and they differ, they are different Products.
+- [ ] A brand the catalog does not carry finds no Product.
+- [ ] A sentence that names one Product and mentions another strain stays on that Product.
+- [ ] The reply speaks price in dollars, with zero cents dropped, so 3200 cents is `$32`. A size is spoken as amount, unit, and count when the catalog has a count.
+- [ ] A flavour or aroma is said only in the packet's words, so a terpene is not recast as candy, a dessert, a soft drink, an energy drink, or a cocktail.
+- [ ] A follow-up that names no new Product stays on the one already in view. Naming the same Product again keeps it. The facts in that follow-up come from this turn's packet, so an earlier reply cannot invent a number the shop never printed.
+- [ ] A fact the shop omitted stays omitted. No Product Reference and no Strain Reference run on this ticket.
+- [ ] A Product the shop does not sell, including a cannabis question the catalog cannot fill, gets a plain "we don't have that," offers no other store, and offers no stand-in.
+- [ ] The reply is warm and plain, contractions welcome, speaking as Bud at the counter for the Retailer named in the packet. The opening line says that name once. Later replies say it only when the customer asks who he is, and never on a refusal. There is no avatar and no story about him, other than the fixed "I'm doing good, thanks." There is no disclaimer and no sign-off.
+- [ ] The grounding rules allow a closer Product to be named only when the shop sells it, it shares an indica-dominant or sativa-dominant type with the Product asked about, and at least two further similarities hold: two shared terpene names, a non-THC cannabinoid overlapping or within 2 points, THC overlapping or within 5 points, a shared parent or the same strain name, the same product type, the same brand, the same size, and two shared aroma words. A labelled indica or an indica-dominant hybrid counts as indica-dominant, and the same for sativa. A plain hybrid does not. The qualifier with the most matches is named, and a tie follows catalog order. A closer Product is named only when that Product is already in the packet. This ticket does not add a neighbour to the one-Product packet.
+- [ ] The Product the reply used is its own footnote, labelled as a Product. The evidence map and the attribution sentences stay off the page.
+- [ ] A message that is too long comes back as "That one was too long to send. Want to try a shorter message?" An unknown store comes back as "I can't find that store." A model that cannot answer comes back as "I can't answer right now. Give it a moment and try again." Anything else unexpected comes back as "Something went wrong on my side. Want to try that again?" The developer message, status, and details sit inside a "Platform message" disclosure. A failed turn stays on screen and is left out of the next request.
+- [ ] The request accepts a Retailer id that is trimmed, non-empty, at most 64 characters, and matched exactly to the fixture, plus 1 to 20 messages. Roles alternate, the first may be either role, the last is the customer, and there is no system role. Each message is trimmed, then non-empty and at most 2,000 characters. Unknown request keys are ignored. A success returns the reply text unchanged and non-empty, whether the reply is a question, the footnotes, and the warnings. A failure returns no reply.
+- [ ] The catalog shipped here is the original nine Products, in fixture order: Cedar Co Blue Dream flower 3.5 g, Cedar Co Blue Dream 5-pack pre-roll, Northwind Pink Kush flower 3.5 g, Harbour Pink Kush pre-roll 1 g, Northwind Moon Glue flower 3.5 g, Cedar Co Night Chocolate, Harbour Citrus Spark, Cedar Co Sparkling Berry, and Pure Sunfarms Pink Rhino flower 3.5 g with potency omitted and no strain name. Brands are fictional except Pure Sunfarms. There is no deal field, so a shopping packet's deals are an empty list. An unknown attribute is omitted. A present `0` is a real measurement. The fixture never uses null, an empty string, "unknown", or an empty array as a stand-in.
+- [ ] The default test command proves a turn with a fake model and the fixture catalog. It needs no API key and no network. One Product comes back with the shop's stored fields, and an omitted lineage is absent from the packet. An empty result still produces a reply, is not a question, and has no footnotes. A follow-up stays on the same Product. A thrown, empty, or timed-out model call is the "can't answer right now" failure. The reply text is the fake's text.
+- [ ] The same command's HTTP checks cover a valid body, stripped unknown keys, a validation failure, an unknown Retailer, a model failure, and any other failure. Turn behaviour stays on the turn, not on the HTTP check.
+- [ ] The dev server refuses to listen when the model key is missing. The test chat is served separately for local use. The Platform accepts the test chat's local origin.
+
+## Comments
+
+Landed on `milestone-1` at `1d987ad`.
