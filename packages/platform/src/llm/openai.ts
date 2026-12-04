@@ -2,17 +2,79 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateText, Output, stepCountIs, tool } from "ai";
-import { openai } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import { searchPrompt } from "../agent/searchPrompt.js";
 import type { SearchResult } from "../agent/runTurn.js";
 import { searchCatalog } from "../catalog/searchCatalog.js";
 import type { ChatMessage, Product } from "../catalog/product.js";
 
-const modelId = "gpt-6.1-terra";
+export type ModelEnv = {
+  MODEL_PROVIDER?: string;
+  OPENAI_API_KEY?: string;
+  DEEPINFRA_API_KEY?: string;
+};
 
-function model() {
-  return openai.responses(modelId);
+type ProviderId = "openai" | "deepinfra";
+
+const deepinfraBaseURL = "https://api.deepinfra.com/v1";
+
+function providerId(value: string | undefined): ProviderId | undefined {
+  if (value === undefined || value === "" || value === "openai") return "openai";
+  if (value === "deepinfra") return "deepinfra";
+  return undefined;
+}
+
+export function modelSetupError(env: ModelEnv): string | undefined {
+  const provider = providerId(env.MODEL_PROVIDER);
+  if (provider === undefined) return "MODEL_PROVIDER must be openai or deepinfra.";
+  if (provider === "deepinfra" && !env.DEEPINFRA_API_KEY) return "DEEPINFRA_API_KEY is required.";
+  if (provider === "openai" && !env.OPENAI_API_KEY) return "OPENAI_API_KEY is required.";
+  return undefined;
+}
+
+function selectedProvider(): ProviderId {
+  const provider = providerId(process.env.MODEL_PROVIDER);
+  if (provider === undefined) throw new Error("MODEL_PROVIDER must be openai or deepinfra.");
+  return provider;
+}
+
+function model(provider: ProviderId) {
+  if (provider === "deepinfra") {
+    const apiKey = process.env.DEEPINFRA_API_KEY;
+    if (!apiKey) throw new Error("DEEPINFRA_API_KEY is required.");
+    return createOpenAI({ baseURL: deepinfraBaseURL, apiKey }).responses("deepseek-ai/DeepSeek-V4-Flash-0731");
+  }
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OPENAI_API_KEY is required.");
+  return createOpenAI({ apiKey }).responses("gpt-6.1-terra");
+}
+
+function searchSampling(provider: ProviderId) {
+  if (provider === "deepinfra") {
+    return {
+      temperature: 1,
+      topP: 0.95,
+      providerOptions: { openai: { reasoningEffort: "none" as const, parallelToolCalls: false } },
+    };
+  }
+  return {
+    providerOptions: { openai: { reasoningEffort: "low" as const, parallelToolCalls: false } },
+  };
+}
+
+function speakSampling(provider: ProviderId) {
+  if (provider === "deepinfra") {
+    return {
+      temperature: 1,
+      topP: 1,
+      providerOptions: { openai: { reasoningEffort: "none" as const } },
+    };
+  }
+  return {
+    temperature: 0.2,
+    providerOptions: { openai: { reasoningEffort: "none" as const } },
+  };
 }
 
 const searchAnswer = z.object({
@@ -59,21 +121,17 @@ export async function liveSearch(input: {
   messages: ChatMessage[];
   products: Product[];
 }): Promise<SearchResult> {
+  const provider = selectedProvider();
   const landed: Product[] = [];
   const seen = new Set<string>();
   const result = await generateText({
-    model: model(),
+    model: model(provider),
     instructions: searchPrompt,
     messages: input.messages,
+    ...searchSampling(provider),
     maxOutputTokens: 1024,
     abortSignal: AbortSignal.timeout(20_000),
     stopWhen: stepCountIs(3),
-    providerOptions: {
-      openai: {
-        reasoningEffort: "low",
-        parallelToolCalls: false,
-      },
-    },
     tools: {
       searchCatalog: tool({
         description:
@@ -109,22 +167,18 @@ export async function liveSearch(input: {
 }
 
 export async function liveSpeak(input: { messages: ChatMessage[]; packet: unknown }): Promise<string> {
+  const provider = selectedProvider();
   const rules = await loadRules();
   const result = await generateText({
-    model: model(),
+    model: model(provider),
     instructions: [
       { role: "system", content: rules },
       { role: "system", content: JSON.stringify(input.packet) },
     ],
     messages: input.messages,
-    temperature: 0.2,
+    ...speakSampling(provider),
     maxOutputTokens: 1024,
     abortSignal: AbortSignal.timeout(20_000),
-    providerOptions: {
-      openai: {
-        reasoningEffort: "none",
-      },
-    },
   });
   return result.text;
 }

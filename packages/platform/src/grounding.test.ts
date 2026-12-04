@@ -95,7 +95,7 @@ function passingResult(message: string, reply = passingReply(message)): TurnResu
 }
 
 function harness(options?: {
-  env?: { OPENAI_API_KEY?: string };
+  env?: { MODEL_PROVIDER?: string; OPENAI_API_KEY?: string; DEEPINFRA_API_KEY?: string };
   reply?: (message: string) => string;
   result?: (message: string) => TurnResult;
   lookup?: ProductReferenceLookup;
@@ -122,12 +122,37 @@ function harness(options?: {
 
 describe("runGrounding", () => {
   it("exits non-zero when the model key is missing and does not run a conversation", async () => {
-    const { lines, turn, readProductReference, run } = harness({ env: {} });
+    const { lines, turn, readProductReference, run } = harness({ env: { DEEPINFRA_API_KEY: "deepinfra-key" } });
 
     expect(await run()).not.toBe(0);
     expect(lines.join("\n")).toMatch(/OPENAI_API_KEY/);
     expect(turn).not.toHaveBeenCalled();
     expect(readProductReference).not.toHaveBeenCalled();
+  });
+
+  it("names the DeepInfra key when that host is selected and the key is missing", async () => {
+    const { lines, turn, run } = harness({ env: { MODEL_PROVIDER: "deepinfra", OPENAI_API_KEY: "openai-key" } });
+
+    expect(await run()).not.toBe(0);
+    expect(lines.join("\n")).toMatch(/DEEPINFRA_API_KEY/);
+    expect(turn).not.toHaveBeenCalled();
+  });
+
+  it("runs the conversations when DeepInfra is selected and its key is set", async () => {
+    const { turn, run } = harness({ env: { MODEL_PROVIDER: "deepinfra", DEEPINFRA_API_KEY: "test-key" } });
+
+    expect(await run()).toBe(0);
+    expect(turn).toHaveBeenCalled();
+  });
+
+  it("exits non-zero for an unknown model provider and does not run a conversation", async () => {
+    const { lines, turn, run } = harness({
+      env: { MODEL_PROVIDER: "deepseek", OPENAI_API_KEY: "openai-key", DEEPINFRA_API_KEY: "deepinfra-key" },
+    });
+
+    expect(await run()).not.toBe(0);
+    expect(lines.join("\n")).toMatch(/MODEL_PROVIDER/);
+    expect(turn).not.toHaveBeenCalled();
   });
 
   it("fails a reply that misses a required string or contains a forbidden one", async () => {

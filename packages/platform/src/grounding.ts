@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import type { OfferEntry, TurnResult } from "./agent/runTurn.js";
 import type { Product } from "./catalog/product.js";
+import { type ModelEnv, modelSetupError } from "./llm/openai.js";
 import type { ProductReferenceLookup } from "./product-references/lookup.js";
 
 export type GroundingDeps = {
-  env: { OPENAI_API_KEY?: string };
+  env: ModelEnv;
   catalog: Product[];
   retailerName: string;
   turn: (message: string) => Promise<TurnResult>;
@@ -175,8 +176,9 @@ function conversations(catalog: Product[]): Array<{ name: string; message: strin
 }
 
 export async function runGrounding(deps: GroundingDeps): Promise<number> {
-  if (!deps.env.OPENAI_API_KEY) {
-    deps.log?.("OPENAI_API_KEY is required.");
+  const problem = modelSetupError(deps.env);
+  if (problem) {
+    deps.log?.(problem);
     return 1;
   }
 
