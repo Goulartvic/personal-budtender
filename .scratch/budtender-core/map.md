@@ -46,10 +46,11 @@ A hand-off-ready spec (`.scratch/budtender-core/spec.md`, written with `/to-spec
 - [How can a possible Match keep every Strain Reference on the wire?](issues/14-possible-match-sources.md): A **Strain Reference** **Source** is one record, deduped by provider plus `slug`, so a `possible` **Match** keeps every tied record. How a later message confirms one of them is [How does a later message confirm one record of a possible Match?](issues/17-confirm-possible-match.md).
 - [How does a later message confirm one record of a possible Match?](issues/17-confirm-possible-match.md): A later message confirms one tied record by an ordinal, a `slug`, or a `url`, in `slug` order. The choice holds for that **Product** or strain question until a later message names another. The ask and the footnotes use that order.
 - [Which demo Products cover Accessory fits?](issues/16-demo-accessory-products.md): Fifteen rows follow the original nine: a non-dabable hash, a dabable ice hash, a shatter, a 510 cartridge, two disposables, an oil that includes a dosing device, two lighters, two bongs, two batteries, a USB-C cable, and an oral syringe. No `recommended` **Accessory** is stocked. This amends the kind order in [How does a turn choose eligible Accessory fits?](issues/15-accessory-fit-eligibility.md) so `format: hash` with `dabable` omitted is decided before `category: concentrate`.
+- [Milestone 1 spec](spec.md): hand-off for building, `ready-for-agent`. `runTurn` is the turn. Local wiring is `pnpm test`, `pnpm dev`, `pnpm chat`, and `pnpm grounding`. The chat response adds `accessories` so the test chat can render the section under the reply.
 
 ## Not yet specified
 
-- **Local dev wiring**: env vars, scripts, CORS between the test chat and the API. Includes the name of the on-demand grounding command from [How does Milestone 1 prove the agent doesn't invent attributes?](issues/08-grounding-checks.md). Likely settled directly in the spec.
+None. Local dev wiring is settled in [the spec](spec.md).
 
 ## Out of scope
 
