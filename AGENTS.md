@@ -13,11 +13,11 @@ Create a package's folder only when work on it starts.
 
 ### Issue tracker
 
-Local markdown under `.scratch/<effort>/` (no remote yet). See `docs/agents/issue-tracker.md`.
+GitHub Issues on `Goulartvic/personal-budtender`, via `gh`. `.scratch/` is a read-only archive of earlier efforts. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default five-role vocabulary, written as `Status:` lines. See `docs/agents/triage-labels.md`.
+Default five-role vocabulary, as GitHub labels. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

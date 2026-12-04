@@ -30,6 +30,24 @@ _Avoid_: Extract, dabs
 Outside information about one commercial product, identified by brand and product name. It may fill a fact the **Retailer** omitted, including a potency or a terpene. It never replaces a fact the **Retailer** already prints, and it is never a **Strain Reference**. The **Budtender Agent** does not name this source.
 _Avoid_: hibuddy data, listing, scrape
 
+### Storefront
+
+**Storefront**:
+A **Retailer**'s online store website, whether hosted on a commerce platform or built by the **Retailer**.
+_Avoid_: Dispensary, shop site, website (alone)
+
+**Demo Storefront**:
+A fictional **Storefront** Budtender runs to test the **Widget** end to end, installed the way a real **Retailer** would install it.
+_Avoid_: Fake dispensary, test site, sandbox store
+
+**Cart**:
+The **Storefront**'s shopping cart. Budtender may add **Products** to it, but checkout and payment stay with the **Storefront**.
+_Avoid_: Basket, bag, order
+
+**Widget**:
+The **Budtender Agent**'s chat as a customer meets it on a **Storefront**.
+_Avoid_: Component, plugin, chatbot, embed
+
 ### Strains
 
 **Strain**:
